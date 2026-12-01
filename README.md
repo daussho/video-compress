@@ -6,9 +6,9 @@ A Bash script for compressing videos with FFmpeg, one file at a time. Supports s
 
 ## Requirements
 
-Supports macOS and Ubuntu, including Kubuntu. Requires Bash, Git, FFmpeg, and ffprobe. macOS uses VideoToolbox when available; Linux automatically uses VA-API GPU encoding when a working device is found (including Intel Alder Lake-N graphics).
+Supports macOS, Ubuntu (including Kubuntu), and Arch Linux. Requires Bash, Git, FFmpeg, and ffprobe. macOS uses VideoToolbox when available; Linux automatically uses VA-API GPU encoding when a working device is found (including Intel Alder Lake-N graphics).
 
-The installer installs missing Git and FFmpeg dependencies using Homebrew or apt. On macOS, install Homebrew from https://brew.sh first if dependencies are missing. Ubuntu installation may request your sudo password.
+The installer installs missing Git and FFmpeg dependencies using Homebrew, apt, or pacman. On macOS, install Homebrew from https://brew.sh first if dependencies are missing. On Linux, installing dependencies may request your sudo password. On Arch Linux, the installer uses the existing pacman package databases. If package downloads fail because those databases are stale, run `sudo pacman -Syu` and retry.
 
 Linux GPU encoding requires FFmpeg with `h264_vaapi`, a working VA-API driver, and read/write access to a `/dev/dri/renderD*` device. On Ubuntu, Intel GPUs typically need `intel-media-va-driver` (install with `sudo apt install intel-media-va-driver` if missing). A one-frame GPU encoding/scaling check selects the first working device; otherwise the script uses software encoding. The selected encoder is printed at startup. To select a particular device, set `VCOMPRESS_VAAPI_DEVICE=/dev/dri/renderD128`.
 

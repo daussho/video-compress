@@ -165,6 +165,19 @@ if IFS= read -r unexpected; then exit 1; fi
                          "sudo apt-get update\napt-get update\n"
                          "sudo apt-get install -y ffmpeg\napt-get install -y ffmpeg\n")
 
+    def test_arch_installs_missing_ffmpeg_with_pacman(self):
+        self.env["PLATFORM"] = "Linux"
+        (self.bin / "apt-get").unlink()
+        (self.bin / "ffprobe").unlink()
+        self.tool("pacman", '''echo "pacman $*" >> "$LOG"
+/bin/cp "$MOCK_BIN/ffmpeg" "$MOCK_BIN/ffprobe"''')
+        result = self.install()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        link = Path(self.env["HOME"]) / ".local/bin/vcompress"
+        self.assertEqual(link.resolve(), (self.checkout / "compress.sh").resolve())
+        expected = "pacman -S --needed --noconfirm ffmpeg\n"
+        self.assertEqual((self.root / "log").read_text(), "sudo " + expected + expected)
+
     def test_root_does_not_use_sudo(self):
         self.env.update(PLATFORM="Linux", MOCK_UID="0")
         (self.bin / "ffmpeg").unlink()

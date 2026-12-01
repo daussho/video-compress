@@ -30,12 +30,16 @@ platform=$(uname -s)
 case "$platform" in
   Darwin) ;;
   Linux)
-    command -v apt-get >/dev/null || {
-      echo "Linux installation requires apt-get, as provided by Ubuntu" >&2
+    if command -v pacman >/dev/null; then
+      package_manager=pacman
+    elif command -v apt-get >/dev/null; then
+      package_manager=apt-get
+    else
+      echo "Linux installation requires pacman (Arch Linux) or apt-get (Ubuntu)" >&2
       exit 1
-    }
+    fi
     ;;
-  *) echo "Supported systems: macOS and Ubuntu" >&2; exit 1 ;;
+  *) echo "Supported systems: macOS, Ubuntu, and Arch Linux" >&2; exit 1 ;;
 esac
 
 packages=()
@@ -59,8 +63,12 @@ if (( ${#packages[@]} > 0 )); then
       }
       elevate=(sudo)
     fi
-    "${elevate[@]}" apt-get update </dev/null
-    "${elevate[@]}" apt-get install -y "${packages[@]}" </dev/null
+    if [[ "$package_manager" == pacman ]]; then
+      "${elevate[@]}" pacman -S --needed --noconfirm "${packages[@]}" </dev/null
+    else
+      "${elevate[@]}" apt-get update </dev/null
+      "${elevate[@]}" apt-get install -y "${packages[@]}" </dev/null
+    fi
   fi
 fi
 for tool in git ffmpeg ffprobe; do
