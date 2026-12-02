@@ -22,6 +22,8 @@ Ensure `~/.local/bin` is in your PATH:
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
+For Fish, add the command directory with `fish_add_path "$HOME/.local/bin"`.
+
 To inspect the installer before executing it:
 
 ```bash
@@ -102,7 +104,7 @@ Encoding is lossy. Audio is copied and must be compatible with MP4. Hardware and
 
 ## Tab completion
 
-The installer prints the appropriate command. For Bash:
+Bash, Zsh, and Fish completions include flags, tier names, and file paths. The installer prints the command for your login shell. For Bash:
 
 ```bash
 source "$HOME/.local/share/video-compress/shell/vcompress.bash"
@@ -114,6 +116,12 @@ For Zsh, after shell framework initialization:
 autoload -Uz compinit
 (( $+functions[compdef] )) || compinit
 source "$HOME/.local/share/video-compress/shell/vcompress.zsh"
+```
+
+For Fish, run this and add it to `~/.config/fish/config.fish`:
+
+```fish
+source "$HOME/.local/share/video-compress/shell/vcompress.fish"
 ```
 
 Tier names complete after `--tier`. File and directory completion remains available. Source the completion file again after reinstalling it.

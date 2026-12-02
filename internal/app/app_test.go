@@ -598,6 +598,7 @@ func TestReleaseInstallerAndChecksumFailure(t *testing.T) {
 				name:             []byte("#!/bin/sh\nprintf 'vcompress v0.4.0\n'\n"),
 				"vcompress.bash": []byte("# bash completion\n"),
 				"vcompress.zsh":  []byte("# zsh completion\n"),
+				"vcompress.fish": []byte("# fish completion\n"),
 			}
 			var checksums strings.Builder
 			for name, data := range assets {
@@ -638,11 +639,32 @@ func TestReleaseInstallerAndChecksumFailure(t *testing.T) {
 			if err != nil || !bytes.Contains(installed, []byte("v0.4.0")) {
 				t.Fatal(err, string(installed))
 			}
-			// A repeated install replaces this command, while an unrelated file is preserved.
+			// Reinstalls select the completion instructions for each login shell.
+			for _, shell := range []string{"bash", "zsh", "fish"} {
+				t.Setenv("SHELL", "/bin/"+shell)
+				command = exec.Command("/bin/bash")
+				command.Stdin = bytes.NewReader(script)
+				output, err := command.CombinedOutput()
+				if err != nil || !bytes.Contains(output, []byte("vcompress."+shell)) {
+					t.Fatal(shell, err, string(output))
+				}
+				if shell == "fish" && !bytes.Contains(output, []byte("fish_add_path")) {
+					t.Fatal("missing Fish PATH instructions", string(output))
+				}
+				if _, err := os.Stat(filepath.Join(home, ".local/share/video-compress/shell/vcompress."+shell)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			// A corrupt completion download must not replace the installed command.
+			_ = os.WriteFile(filepath.Join(fixtures, "vcompress.fish"), []byte("corrupt completion"), 0600)
 			command = exec.Command("/bin/bash")
 			command.Stdin = bytes.NewReader(script)
-			if output, err := command.CombinedOutput(); err != nil {
+			if output, err := command.CombinedOutput(); err == nil || !bytes.Contains(output, []byte("Checksum mismatch: vcompress.fish")) {
 				t.Fatal(err, string(output))
+			}
+			stillInstalled, err := exec.Command(link, "--version").CombinedOutput()
+			if err != nil || !bytes.Equal(installed, stillInstalled) {
+				t.Fatal("checksum failure changed the installed command", err)
 			}
 			_ = os.Remove(link)
 			_ = os.WriteFile(link, []byte("keep me"), 0700)
@@ -679,7 +701,8 @@ source ../../completions/vcompress.zsh
 _arguments() { printf '%s\n' "$@"; }
 _vcompress
 `).CombinedOutput()
-		if err != nil || !bytes.Contains(result, []byte("(compact balanced detail)")) {
+		if err != nil || !bytes.Contains(result, []byte("(compact balanced detail)")) ||
+			!bytes.Contains(result, []byte(":_files")) {
 			t.Fatal(err, string(result))
 		}
 	}
@@ -817,5 +840,53 @@ func TestCacheRefusesSymlinksAndChangedInputs(t *testing.T) {
 	_ = os.Truncate(f.source, minInputSize+1)
 	if err := a.saveSkip(context.Background(), Candidate{Path: f.source, Info: info}, 49000000); err == nil {
 		t.Fatal("cached changed input")
+	}
+}
+
+func TestBashFlagAndEqualsCompletion(t *testing.T) {
+	for _, test := range []struct{ prefix, want string }{
+		{"--dr", "--dry-run"}, {"--tier=d", "--tier=detail"}, {"-h", "-h"},
+	} {
+		output, err := exec.Command("/bin/bash", "-c", `
+source ../../completions/vcompress.bash
+COMP_WORDS=(vcompress "$1")
+COMP_CWORD=1
+_vcompress_complete
+printf '%s\n' "${COMPREPLY[@]}"
+complete -p vcompress
+`, "test", test.prefix).CombinedOutput()
+		if err != nil || !bytes.Contains(output, []byte(test.want)) ||
+			!bytes.Contains(output, []byte("-o default")) {
+			t.Fatal(test.prefix, err, string(output))
+		}
+	}
+}
+
+func TestFishCompletions(t *testing.T) {
+	fish, err := exec.LookPath("fish")
+	if err != nil {
+		t.Skip("Fish is tested in Linux CI; install fish to run locally")
+	}
+	for _, test := range []struct{ input, want string }{
+		{"vcompress --ti", "--tier"},
+		{"vcompress --tier d", "detail"},
+		{"vcompress --tier=b", "balanced"},
+		{"vcompress -", "--dry-run"},
+	} {
+		output, err := exec.Command(fish, "--no-config", "-c",
+			"source ../../completions/vcompress.fish; complete -C $argv[1]", test.input).CombinedOutput()
+		if err != nil || !bytes.Contains(output, []byte(test.want)) {
+			t.Fatalf("%s: %v: %s", test.input, err, output)
+		}
+	}
+	directory := t.TempDir()
+	file := filepath.Join(directory, "video sample.mp4")
+	if err := os.WriteFile(file, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	output, err := exec.Command(fish, "--no-config", "-c",
+		"source ../../completions/vcompress.fish; complete -C $argv[1]", "vcompress "+directory+"/vid").CombinedOutput()
+	if err != nil || !bytes.Contains(output, []byte("video")) {
+		t.Fatal(err, string(output))
 	}
 }

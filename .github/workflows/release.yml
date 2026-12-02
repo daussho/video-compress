@@ -37,9 +37,9 @@ jobs:
               CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath                 -ldflags "-s -w -X main.version=$VERSION"                 -o "dist/vcompress_${os}_${arch}" ./cmd/vcompress
             done
           done
-          cp completions/vcompress.bash completions/vcompress.zsh dist/
+          cp completions/vcompress.bash completions/vcompress.zsh completions/vcompress.fish dist/
           cd dist
-          sha256sum vcompress_* vcompress.bash vcompress.zsh > checksums.txt
+          sha256sum vcompress_* vcompress.bash vcompress.zsh vcompress.fish > checksums.txt
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}

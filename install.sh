@@ -93,6 +93,7 @@ install_vcompress() {
     (cd "$source_dir" && CGO_ENABLED=0 go build -buildvcs=false -trimpath -o "$temporary/vcompress" ./cmd/vcompress)
     cp "$source_dir/completions/vcompress.bash" "$temporary/vcompress.bash"
     cp "$source_dir/completions/vcompress.zsh" "$temporary/vcompress.zsh"
+    cp "$source_dir/completions/vcompress.fish" "$temporary/vcompress.fish"
   else
     version=${VCOMPRESS_VERSION:-}
     if [[ -z "$version" ]]; then
@@ -109,8 +110,9 @@ install_vcompress() {
     curl -fsSL "$base/$asset" -o "$temporary/vcompress"
     curl -fsSL "$base/vcompress.bash" -o "$temporary/vcompress.bash"
     curl -fsSL "$base/vcompress.zsh" -o "$temporary/vcompress.zsh"
+    curl -fsSL "$base/vcompress.fish" -o "$temporary/vcompress.fish"
     local name path
-    for name in "$asset" vcompress.bash vcompress.zsh; do
+    for name in "$asset" vcompress.bash vcompress.zsh vcompress.fish; do
       path="$temporary/$name"
       [[ "$name" != "$asset" ]] || path="$temporary/vcompress"
       expected=$(awk -v name="$name" '$2 == name {print $1}' "$temporary/checksums.txt")
@@ -125,16 +127,26 @@ install_vcompress() {
   # Each rename is on the same filesystem. Leave the old command intact until downloads and verification succeed.
   mv -f "$temporary/vcompress.bash" "$install_dir/shell/vcompress.bash"
   mv -f "$temporary/vcompress.zsh" "$install_dir/shell/vcompress.zsh"
+  mv -f "$temporary/vcompress.fish" "$install_dir/shell/vcompress.fish"
   mv -f "$temporary/vcompress" "$target"
   ln -s "$target" "$temporary/link"
   mv -f "$temporary/link" "$link"
   echo "Installed: $link"
   case ":$PATH:" in
     *":$bin_dir:"*) ;;
-    *) echo 'Add to your shell configuration: export PATH="$HOME/.local/bin:$PATH"' ;;
+    *)
+      case "${SHELL:-}" in
+        */fish) echo 'Run once in Fish: fish_add_path "$HOME/.local/bin"' ;;
+        *) echo 'Add to your shell configuration: export PATH="$HOME/.local/bin:$PATH"' ;;
+      esac
+      ;;
   esac
   echo 'Usage: vcompress --tier balanced --recursive "/path/to/videos"'
   case "${SHELL:-}" in
+    */fish)
+      echo 'Run and add to ~/.config/fish/config.fish:'
+      printf 'source %q\n' "$install_dir/shell/vcompress.fish"
+      ;;
     */zsh)
       echo 'Run and add to ~/.zshrc:'
       echo 'autoload -Uz compinit; (( $+functions[compdef] )) || compinit'
