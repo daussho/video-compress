@@ -1,3 +1,4 @@
+complete -c vcompress -l autocomplete -x -a 'bash zsh fish' -d 'Print shell completion script'
 complete -c vcompress -l tier -x -a 'compact balanced detail' -d 'Select HEVC encoding tier'
 complete -c vcompress -l recursive -d 'Include subdirectories'
 complete -c vcompress -l update -d 'Download and verify the latest release binary'

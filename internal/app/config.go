@@ -3,6 +3,8 @@ package app
 import (
 	"fmt"
 	"strings"
+
+	"github.com/daussho/video-compress/completions"
 )
 
 type Tier struct {
@@ -14,14 +16,32 @@ type Tier struct {
 type Config struct {
 	Tier                          Tier
 	Target                        string
+	Autocomplete                  string
 	Recursive, Verbose, DryRun    bool
 	CheckGPU, Update, ShowVersion bool
 }
 
-const usage = "Usage: vcompress [--tier compact|balanced|detail] [--recursive] [--verbose] [--dry-run] <file-or-directory> | --check-gpu | --update"
+const usage = "Usage: vcompress [--tier compact|balanced|detail] [--recursive] [--verbose] [--dry-run] <file-or-directory> | --check-gpu | --update | --autocomplete bash|zsh|fish"
 
 func Parse(args []string) (Config, error) {
 	c := Config{}
+	if len(args) > 0 && (args[0] == "--autocomplete" || strings.HasPrefix(args[0], "--autocomplete=")) {
+		if args[0] == "--autocomplete" {
+			if len(args) != 2 {
+				return c, fmt.Errorf("usage: vcompress --autocomplete bash|zsh|fish")
+			}
+			c.Autocomplete = args[1]
+		} else {
+			if len(args) != 1 {
+				return c, fmt.Errorf("--autocomplete must be used alone")
+			}
+			c.Autocomplete = strings.TrimPrefix(args[0], "--autocomplete=")
+		}
+		if _, err := completions.Script(c.Autocomplete); err != nil {
+			return c, err
+		}
+		return c, nil
+	}
 	tier := "balanced"
 	for i := 0; i < len(args); i++ {
 		arg := args[i]

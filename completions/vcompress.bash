@@ -5,12 +5,20 @@ _vcompress_complete() {
     for option in compact balanced detail; do
       [[ "$option" != "$current"* ]] || COMPREPLY+=("$option")
     done
+  elif (( COMP_CWORD > 0 )) && [[ "${COMP_WORDS[COMP_CWORD-1]}" == --autocomplete ]]; then
+    for option in bash zsh fish; do
+      [[ "$option" != "$current"* ]] || COMPREPLY+=("$option")
+    done
+  elif [[ "$current" == --autocomplete=* ]]; then
+    for option in bash zsh fish; do
+      [[ "--autocomplete=$option" != "$current"* ]] || COMPREPLY+=("--autocomplete=$option")
+    done
   elif [[ "$current" == --tier=* ]]; then
     for option in compact balanced detail; do
       [[ "--tier=$option" != "$current"* ]] || COMPREPLY+=("--tier=$option")
     done
   elif [[ "$current" == -* ]]; then
-    for option in --recursive --update --verbose --dry-run --check-gpu --tier --version --help -h; do
+    for option in --recursive --update --verbose --dry-run --check-gpu --tier --autocomplete --version --help -h; do
       [[ "$option" != "$current"* ]] || COMPREPLY+=("$option")
     done
   fi

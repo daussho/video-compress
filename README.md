@@ -104,27 +104,27 @@ Encoding is lossy. Audio is copied and must be compatible with MP4. Hardware and
 
 ## Tab completion
 
-Bash, Zsh, and Fish completions include flags, tier names, and file paths. The installer prints the command for your login shell. For Bash:
+Generate Bash, Zsh, and Fish completions directly from the binary with `--autocomplete`. These complete flags, tier names, shell names, and file paths. For Bash:
 
 ```bash
-source "$HOME/.local/share/video-compress/shell/vcompress.bash"
+source <(vcompress --autocomplete bash)
 ```
 
 For Zsh, after shell framework initialization:
 
 ```zsh
-autoload -Uz compinit
-(( $+functions[compdef] )) || compinit
-source "$HOME/.local/share/video-compress/shell/vcompress.zsh"
+source <(vcompress --autocomplete zsh)
 ```
 
 For Fish, run this and add it to `~/.config/fish/config.fish`:
 
 ```fish
-source "$HOME/.local/share/video-compress/shell/vcompress.fish"
+vcompress --autocomplete fish | source
 ```
 
-Tier names complete after `--tier`. File and directory completion remains available. Source the completion file again after reinstalling it.
+Add the matching command to your shell startup file to enable completion in new sessions. Scripts are embedded in the binary, so `vcompress --update` also updates scripts generated with `--autocomplete`. You can save a script with `vcompress --autocomplete zsh > vcompress.zsh`. Generating completion does not require FFmpeg or ffprobe.
+
+Tier names complete after `--tier`. File and directory completion remains available. Run the source command again after updating the binary to load refreshed completion.
 
 ## Update
 
@@ -132,13 +132,13 @@ Tier names complete after `--tier`. File and directory completion remains availa
 vcompress --update
 ```
 
-Release builds download the latest GitHub release for the current OS/architecture, verify SHA-256, and atomically replace the resolved executable. Failed downloads or checksum checks keep the installed binary. Reinstall to refresh completion files. This no longer pulls or modifies a Git checkout.
+Release builds download the latest GitHub release for the current OS/architecture, verify SHA-256, and atomically replace the resolved executable. Failed downloads or checksum checks keep the installed binary. Completion generated with `--autocomplete` follows the binary version. Reinstall to refresh standalone completion files. This no longer pulls or modifies a Git checkout.
 
 Development builds report `dev` and require rebuilding from source.
 
 ## Build and test
 
-Go 1.23 or newer is needed for development:
+Go 1.27 or newer is needed for development:
 
 ```bash
 go build -o bin/vcompress ./cmd/vcompress
@@ -153,4 +153,16 @@ Running `bash install.sh` from a checkout builds and installs a development bina
 
 Tests use disposable files and subprocess tools for tier selection, fallback, cancellation, metadata scanning, legacy cache compatibility, cache writers, timestamps, unsafe outputs, installer checksums, and command protection. The opt-in integration test uses real FFmpeg software encoding and decodes the resulting HEVC file.
 
-CI and release jobs use the shared labels `self-hosted`, `Linux`, `X64`, and `homelab`. GitHub automatically assigns each job to an available matching runner, including newly registered runners with these labels. CI runs race tests, vet, Bash/Zsh/Fish completion tests, real FFmpeg integration, and cross-builds four binaries. The runner needs Fish, Zsh, a C compiler for race tests, and FFmpeg/ffprobe. Release publishing uses the GitHub API. Provision these in the runner image. The dependency helper can install missing tools with apt or pacman when root or passwordless sudo is available. Native macOS behavior can be tested locally with `go test -race ./...`. Pushing a version tag such as `v0.4.0` runs tests, builds binaries and completions, writes `checksums.txt`, and creates a GitHub release. CI artifacts are development builds; release-tag builds embed the version used by `--update`.
+CI and release jobs use the shared labels `self-hosted`, `Linux`, `X64`, and `homelab`. GitHub automatically assigns each job to an available matching runner, including newly registered runners with these labels. CI runs race tests, vet, Bash/Zsh/Fish completion tests, real FFmpeg integration, and cross-builds binaries for macOS ARM64 and Linux AMD64. The runner needs Fish, Zsh, a C compiler for race tests, and FFmpeg/ffprobe. Provision these in the runner image. The dependency helper can install missing tools with apt or pacman when root or passwordless sudo is available. Native macOS behavior can be tested locally with `go test -race ./...`.
+
+## Publish a release
+
+In GitHub, open **Actions → Release binaries → Run workflow**. Select `main`, enter a version such as `v0.4.1`, and run it. From a checkout, the equivalent command is:
+
+```sh
+gh workflow run release.yml --ref main -f version=v0.4.1
+```
+
+The runner tests the selected commit, builds the four binaries, creates the tag, and publishes the release with shell completions and SHA-256 checksums. A suffix such as `-rc.1` marks a prerelease. If an upload fails, use **Re-run jobs** on the original run to retry publication for the same commit. Pushing a version tag also triggers the workflow.
+
+CI artifacts are development builds. Published binaries embed the version used by `vcompress --update`.
