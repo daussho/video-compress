@@ -81,16 +81,14 @@ jobs:
             }
             if (context.eventName === 'workflow_dispatch') {
               const ref = 'tags/' + tag;
-              const current = await github.rest.git.getRef({ owner, repo, ref })
-                .catch(error => {
-                  if (error.status !== 404) throw error;
-                  return null;
-                });
+              const fullRef = 'refs/' + ref;
+              const { data: refs } = await github.rest.git.listMatchingRefs({ owner, repo, ref });
+              const current = refs.find(item => item.ref === fullRef);
               if (!current) {
                 await github.rest.git.createRef({
-                  owner, repo, ref: 'refs/' + ref, sha: context.sha
+                  owner, repo, ref: fullRef, sha: context.sha
                 });
-              } else if (current.data.object.sha !== context.sha) {
+              } else if (current.object.sha !== context.sha) {
                 throw new Error('Tag already exists on a different Git object: ' + tag);
               }
             }
@@ -120,8 +118,8 @@ jobs:
                 headers: { 'content-type': 'application/octet-stream' }
               });
             }
-            await github.rest.repos.updateRelease({
+            const { data: published } = await github.rest.repos.updateRelease({
               owner, repo, release_id: release.id, draft: false, prerelease,
               make_latest: prerelease ? 'false' : 'legacy'
             });
-            core.notice('Published ' + release.html_url);
+            core.notice('Published ' + published.html_url);
