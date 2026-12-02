@@ -6,18 +6,20 @@ permissions:
   contents: read
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, gh-runner-daussho_video-compress]
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-go@v7.1.0
         with:
           go-version: stable
           cache: false
+      - name: Ensure shell and race-test tools
+        run: bash .github/scripts/install-ci-deps.sh fish zsh cc
       - run: go test -race ./...
       - run: go vet ./...
   release:
     needs: test
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, gh-runner-daussho_video-compress]
     permissions:
       contents: write
     steps:
@@ -40,6 +42,8 @@ jobs:
           cp completions/vcompress.bash completions/vcompress.zsh completions/vcompress.fish dist/
           cd dist
           sha256sum vcompress_* vcompress.bash vcompress.zsh vcompress.fish > checksums.txt
+      - name: Ensure GitHub CLI
+        run: bash .github/scripts/install-ci-deps.sh gh
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}

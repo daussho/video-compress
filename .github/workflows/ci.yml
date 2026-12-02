@@ -7,35 +7,32 @@ permissions:
   contents: read
 jobs:
   test:
-    strategy:
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: [self-hosted, gh-runner-daussho_video-compress]
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-go@v7.1.0
         with:
           go-version: stable
           cache: false
-      - name: Install shells for completion tests
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y fish zsh
+      - name: Ensure shell and race-test tools
+        run: bash .github/scripts/install-ci-deps.sh fish zsh cc
       - run: test -z "$(gofmt -l cmd internal)"
       - run: go vet ./...
       - run: go test -race ./...
-      - run: bash -n install.sh compress.sh completions/vcompress.bash
+      - run: bash -n install.sh compress.sh completions/vcompress.bash .github/scripts/install-ci-deps.sh
   integration:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, gh-runner-daussho_video-compress]
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-go@v7.1.0
         with:
           go-version: stable
           cache: false
-      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Ensure FFmpeg
+        run: bash .github/scripts/install-ci-deps.sh ffmpeg ffprobe
       - run: VCOMPRESS_INTEGRATION=1 go test ./internal/app -run TestRealFFmpeg -v
   build:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, gh-runner-daussho_video-compress]
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-go@v7.1.0
