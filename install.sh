@@ -1,124 +1,152 @@
 #!/bin/bash
 set -e
 
-# Newer Bash reports its executable as BASH_SOURCE inside stdin-defined functions.
 installer_source=${BASH_SOURCE[0]:-}
 
-# Define the full installer before running commands that might read stdin.
+# Define the installer before a piped invocation runs any commands.
 install_vcompress() {
-if [[ -n "$installer_source" ]]; then
-  source_dir=$(cd "$(dirname "$installer_source")" && pwd -P)
-  if [[ ! -x "$source_dir/compress.sh" ]]; then
-    echo "Run install.sh from a checkout, or pipe it into bash" >&2
-    return 1
-  fi
-  bootstrap=false
-else
-  source_dir="$HOME/.local/share/video-compress"
-  bootstrap=true
-fi
-bin_dir="$HOME/.local/bin"
-link="$bin_dir/vcompress"
-if [[ -e "$link" || -L "$link" ]]; then
-  if [[ ! -L "$link" ]] || { [[ "$(readlink "$link")" != "$source_dir/compress.sh" ]] && [[ ! "$link" -ef "$source_dir/compress.sh" ]]; }; then
-    echo "Refusing to replace existing command: $link" >&2
-    exit 1
-  fi
-fi
-
-platform=$(uname -s)
-case "$platform" in
-  Darwin) ;;
-  Linux)
-    if command -v pacman >/dev/null; then
-      package_manager=pacman
-    elif command -v apt-get >/dev/null; then
-      package_manager=apt-get
-    else
-      echo "Linux installation requires pacman (Arch Linux) or apt-get (Ubuntu)" >&2
-      exit 1
-    fi
-    ;;
-  *) echo "Supported systems: macOS, Ubuntu, and Arch Linux" >&2; exit 1 ;;
-esac
-
-packages=()
-command -v git >/dev/null || packages+=(git)
-if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
-  packages+=(ffmpeg)
-fi
-if (( ${#packages[@]} > 0 )); then
-  if [[ "$platform" == Darwin ]]; then
-    command -v brew >/dev/null || {
-      echo "Install Homebrew from https://brew.sh, then rerun install.sh" >&2
-      exit 1
+  local platform architecture os_name arch_name package_manager source_dir=
+  local install_dir="$HOME/.local/share/video-compress"
+  local bin_dir="$HOME/.local/bin"
+  local temporary version asset base expected actual target link current
+  platform=$(uname -s)
+  architecture=$(uname -m)
+  case "$platform" in
+    Darwin) os_name=darwin ;;
+    Linux) os_name=linux ;;
+    *) echo "Supported systems: macOS and Linux" >&2; return 1 ;;
+  esac
+  case "$architecture" in
+    arm64|aarch64) arch_name=arm64 ;;
+    x86_64|amd64) arch_name=amd64 ;;
+    *) echo "Unsupported architecture: $architecture" >&2; return 1 ;;
+  esac
+  if [[ -n "$installer_source" ]]; then
+    source_dir=$(cd "$(dirname "$installer_source")" && pwd -P)
+    [[ -f "$source_dir/go.mod" ]] || {
+      echo "Run install.sh from a Go checkout, or pipe it into bash" >&2
+      return 1
     }
-    brew install "${packages[@]}" </dev/null
-  else
-    elevate=()
-    if [[ "$(id -u)" != 0 ]]; then
-      command -v sudo >/dev/null || {
-        echo "Install dependencies as root, or install sudo and rerun install.sh" >&2
-        exit 1
-      }
-      elevate=(sudo)
-    fi
-    if [[ "$package_manager" == pacman ]]; then
-      "${elevate[@]}" pacman -S --needed --noconfirm "${packages[@]}" </dev/null
-    else
-      "${elevate[@]}" apt-get update </dev/null
-      "${elevate[@]}" apt-get install -y "${packages[@]}" </dev/null
-    fi
+    command -v go >/dev/null || {
+      echo "Source installation requires Go. Pipe the published installer into bash to use a release binary." >&2
+      return 1
+    }
   fi
-fi
-for tool in git ffmpeg ffprobe; do
-  command -v "$tool" >/dev/null || { echo "Missing command after installation: $tool" >&2; exit 1; }
-done
-
-if "$bootstrap"; then
-  if [[ -e "$source_dir" || -L "$source_dir" ]]; then
-    if ! remote=$(git -C "$source_dir" remote get-url origin); then
-      echo "Refusing to use existing directory without a Git origin: $source_dir" >&2
+  target="$install_dir/bin/vcompress"
+  link="$bin_dir/vcompress"
+  if [[ -L "$link" ]]; then
+    current=$(readlink "$link")
+    if [[ "$current" != "$target" && "$current" != "$install_dir/compress.sh" ]] &&
+      { [[ -z "$source_dir" ]] || [[ "$current" != "$source_dir/compress.sh" ]]; }; then
+      echo "Refusing to replace unrelated command: $link" >&2
       return 1
     fi
-    case "$remote" in
-      https://github.com/daussho/video-compress|https://github.com/daussho/video-compress.git|git@github.com:daussho/video-compress.git) ;;
-      *) echo "Refusing to use checkout from a different repository: $source_dir" >&2; return 1 ;;
-    esac
-  else
-    mkdir -p "$HOME/.local/share"
-    git clone https://github.com/daussho/video-compress.git "$source_dir" </dev/null
-  fi
-  if [[ ! -x "$source_dir/compress.sh" ]]; then
-    echo "Missing executable compress.sh in $source_dir" >&2
+  elif [[ -e "$link" ]]; then
+    echo "Refusing to replace unrelated command: $link" >&2
     return 1
   fi
-fi
+  # Avoid following links when publishing the executable and completion files.
+  local directory
+  for directory in "$install_dir" "$install_dir/bin" "$install_dir/shell" "$bin_dir"; do
+    [[ ! -L "$directory" ]] || { echo "Refusing symlink directory: $directory" >&2; return 1; }
+  done
+  [[ ! -L "$target" ]] || { echo "Refusing symlink binary: $target" >&2; return 1; }
 
-mkdir -p "$bin_dir"
-if [[ ! -L "$link" ]]; then ln -s "$source_dir/compress.sh" "$link"; fi
-echo "Installed: $link"
-case ":$PATH:" in
-  *":$bin_dir:"*) ;;
-  *)
-    echo 'Add this line to ~/.zshrc or ~/.bashrc, then restart your shell:'
-    echo 'export PATH="$HOME/.local/bin:$PATH"'
-    ;;
-esac
-echo 'Usage: vcompress --recursive "/path/to/videos"'
-if [[ -f "$source_dir/completions/vcompress.bash" && -f "$source_dir/completions/vcompress.zsh" ]]; then
+  local packages=() elevate=()
+  if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+    packages+=(ffmpeg)
+  fi
+  if [[ -z "$source_dir" ]]; then
+    command -v curl >/dev/null || packages+=(curl)
+    if ! command -v shasum >/dev/null && ! command -v sha256sum >/dev/null; then
+      [[ "$os_name" != linux ]] || packages+=(coreutils)
+    fi
+  fi
+  if (( ${#packages[@]} )); then
+    if [[ "$os_name" == darwin ]]; then
+      command -v brew >/dev/null || {
+        echo "Install Homebrew from https://brew.sh, then rerun install.sh" >&2; return 1;
+      }
+      brew install "${packages[@]}" </dev/null
+    else
+      if command -v pacman >/dev/null; then package_manager=pacman
+      elif command -v apt-get >/dev/null; then package_manager=apt-get
+      else echo "Install ${packages[*]} and rerun install.sh" >&2; return 1
+      fi
+      if [[ "$(id -u)" != 0 ]]; then elevate=(sudo); fi
+      if [[ "$package_manager" == pacman ]]; then
+        "${elevate[@]}" pacman -S --needed --noconfirm "${packages[@]}" </dev/null
+      else
+        "${elevate[@]}" apt-get update </dev/null
+        "${elevate[@]}" apt-get install -y "${packages[@]}" </dev/null
+      fi
+    fi
+  fi
+  local tool
+  for tool in ffmpeg ffprobe; do
+    command -v "$tool" >/dev/null || { echo "Missing command: $tool" >&2; return 1; }
+  done
+  mkdir -p "$install_dir/bin" "$install_dir/shell" "$bin_dir"
+  temporary=$(mktemp -d "$install_dir/.install-XXXXXX")
+  trap 'rm -rf -- "$temporary"' EXIT
+  if [[ -n "$source_dir" ]]; then
+    (cd "$source_dir" && CGO_ENABLED=0 go build -buildvcs=false -trimpath -o "$temporary/vcompress" ./cmd/vcompress)
+    cp "$source_dir/completions/vcompress.bash" "$temporary/vcompress.bash"
+    cp "$source_dir/completions/vcompress.zsh" "$temporary/vcompress.zsh"
+  else
+    version=${VCOMPRESS_VERSION:-}
+    if [[ -z "$version" ]]; then
+      # Resolve GitHub's latest-release redirect without requiring a JSON parser.
+      version=$(curl -fsSL -o /dev/null -w '%{url_effective}' https://github.com/daussho/video-compress/releases/latest)
+      version=${version##*/}
+    fi
+    [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ ]] || {
+      echo "Invalid release version: $version" >&2; return 1;
+    }
+    asset="vcompress_${os_name}_${arch_name}"
+    base="https://github.com/daussho/video-compress/releases/download/$version"
+    curl -fsSL "$base/checksums.txt" -o "$temporary/checksums.txt"
+    curl -fsSL "$base/$asset" -o "$temporary/vcompress"
+    curl -fsSL "$base/vcompress.bash" -o "$temporary/vcompress.bash"
+    curl -fsSL "$base/vcompress.zsh" -o "$temporary/vcompress.zsh"
+    local name path
+    for name in "$asset" vcompress.bash vcompress.zsh; do
+      path="$temporary/$name"
+      [[ "$name" != "$asset" ]] || path="$temporary/vcompress"
+      expected=$(awk -v name="$name" '$2 == name {print $1}' "$temporary/checksums.txt")
+      [[ "$expected" =~ ^[0-9a-f]{64}$ ]] || { echo "Missing checksum: $name" >&2; return 1; }
+      if command -v sha256sum >/dev/null; then actual=$(sha256sum "$path")
+      else actual=$(shasum -a 256 "$path")
+      fi
+      [[ "${actual%% *}" == "$expected" ]] || { echo "Checksum mismatch: $name" >&2; return 1; }
+    done
+  fi
+  chmod 755 "$temporary/vcompress"
+  # Each rename is on the same filesystem. Leave the old command intact until downloads and verification succeed.
+  mv -f "$temporary/vcompress.bash" "$install_dir/shell/vcompress.bash"
+  mv -f "$temporary/vcompress.zsh" "$install_dir/shell/vcompress.zsh"
+  mv -f "$temporary/vcompress" "$target"
+  ln -s "$target" "$temporary/link"
+  mv -f "$temporary/link" "$link"
+  echo "Installed: $link"
+  case ":$PATH:" in
+    *":$bin_dir:"*) ;;
+    *) echo 'Add to your shell configuration: export PATH="$HOME/.local/bin:$PATH"' ;;
+  esac
+  echo 'Usage: vcompress --tier balanced --recursive "/path/to/videos"'
   case "${SHELL:-}" in
     */zsh)
-      echo 'For Tab completion, run these lines and add them to ~/.zshrc:'
+      echo 'Run and add to ~/.zshrc:'
       echo 'autoload -Uz compinit; (( $+functions[compdef] )) || compinit'
-      printf 'source %q\n' "$source_dir/completions/vcompress.zsh"
+      printf 'source %q\n' "$install_dir/shell/vcompress.zsh"
       ;;
     *)
-      echo 'For Bash Tab completion, run this line and add it to ~/.bashrc:'
-      printf 'source %q\n' "$source_dir/completions/vcompress.bash"
+      echo 'Run and add to ~/.bashrc:'
+      printf 'source %q\n' "$install_dir/shell/vcompress.bash"
       ;;
   esac
-fi
+  rm -rf -- "$temporary"
+  trap - EXIT
 }
 
 install_vcompress "$@"

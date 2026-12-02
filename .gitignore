@@ -1,2 +1,5 @@
 /sample.mp4
 /encode-comparison/
+/bin/
+/dist/
+.DS_Store
