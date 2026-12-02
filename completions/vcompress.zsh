@@ -1,5 +1,6 @@
 _vcompress() {
   _arguments \
+    '--tier[Select HEVC encoding tier]:tier:(compact balanced detail)' \
     '--recursive[Include subdirectories]' \
     '--update[Update the installed Git checkout]' \
     '--verbose[Show full FFmpeg logs and per-file details]' \

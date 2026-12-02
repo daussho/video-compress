@@ -40,7 +40,7 @@ args = sys.argv[1:]
 with open(os.environ['CALL_LOG'], 'a') as log:
     log.write(json.dumps(args) + '\\n')
 if args == ['-encoders']:
-    print('h264_vaapi')
+    print('hevc_vaapi')
     sys.exit(0)
 if 'lavfi' in args:
     if os.environ['PROBE_OK'] != '1':
@@ -125,13 +125,13 @@ print({'stream=codec_name': 'h264',
                 if failure:
                     self.assertEqual(result.returncode, 1)
                     stage = "encoding" if failure == "encode" else "decoding"
-                    self.assertIn(f"FAIL: H.264 hardware {stage}", result.stderr)
+                    self.assertIn(f"FAIL: H.265 hardware {stage}", result.stderr)
                     self.assertIn(f"test {failure}r error", result.stderr)
                 else:
                     self.assertEqual(result.returncode, 0, result.stderr)
-                    self.assertIn("PASS: H.264 hardware decoding", result.stdout)
+                    self.assertIn("PASS: H.265 hardware decoding", result.stdout)
                     self.assertIn("PASS: hardware scaling", result.stdout)
-                    self.assertIn("Hardware H.264 pipeline available: h264_vaapi", result.stdout)
+                    self.assertIn("Hardware H.265 pipeline available: hevc_vaapi", result.stdout)
                 calls = [json.loads(line) for line in self.log.read_text().splitlines()]
                 self.assertEqual(len(calls), expected_calls)
                 self.assertIn("lavfi", calls[0])
@@ -140,6 +140,41 @@ print({'stream=codec_name': 'h264',
 
         self.assertTrue(self.source.exists())
         self.assertFalse(list(self.root.glob("*_out*")))
+
+    def test_tiers_control_encoding_and_estimates(self):
+        for tier, height, rate in (("compact", 480, 450), ("balanced", 540, 600),
+                                   ("detail", 720, 1600)):
+            with self.subTest(tier=tier):
+                self.env["HEIGHT"] = "1080"
+                self.source.touch()
+                with self.source.open("wb") as file:
+                    file.truncate(50 * 1024 * 1024)
+                output = self.root / "video_out.mp4"
+                output.unlink(missing_ok=True)
+                self.log.unlink(missing_ok=True)
+                preview, _ = self.run_compress("--tier", tier, "--dry-run")
+                self.assertEqual(preview.returncode, 0, preview.stderr)
+                self.assertIn(f"Tier: {tier}", preview.stdout)
+                estimate = f"{10 * rate * 1000 / 8 / 1048576:.2f}"
+                row = next(line for line in preview.stdout.splitlines() if line.startswith("candidate"))
+                self.assertEqual(row.split()[2], estimate)
+                self.log.unlink()
+                result, calls = self.run_compress(f"--tier={tier}")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                encode = calls[-1]
+                self.assertEqual(encode[encode.index("-b:v") + 1], f"{rate}k")
+                self.assertIn(f"scale_vaapi=w=-2:h={height}:format=nv12", encode)
+                self.assertIn("hevc_vaapi", encode)
+                self.assertIn("hvc1", encode)
+
+    def test_invalid_and_missing_tier(self):
+        for flags in (("--tier", "unknown"), ("--tier",)):
+            result = subprocess.run(
+                ["/bin/bash", str(ROOT / "compress.sh"), *flags],
+                env=self.env, capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("tier", result.stderr)
 
     def test_videotoolbox_filter_failure_retries_with_cpu_frames(self):
         self.tool("uname", "#!/bin/sh\necho Darwin\n")
@@ -155,7 +190,7 @@ else:
         self.tool("SetFile", "#!/bin/sh\nexit 0\n")
         ffmpeg = self.tools / "ffmpeg"
         ffmpeg.write_text(ffmpeg.read_text().replace(
-            "print('h264_vaapi')", "print('h264_videotoolbox')"))
+            "print('hevc_vaapi')", "print('hevc_videotoolbox')"))
         self.env["DECODE_STATUS"] = "1"
         result, calls = self.run_compress()
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -164,8 +199,8 @@ else:
         self.assertEqual(len(encodes), 2)
         self.assertIn('-hwaccel', encodes[0])
         self.assertNotIn('-hwaccel', encodes[1])
-        self.assertIn('scale=-2:480,format=nv12', encodes[1])
-        self.assertIn('h264_videotoolbox', encodes[1])
+        self.assertIn('scale=-2:540,format=nv12', encodes[1])
+        self.assertIn('hevc_videotoolbox', encodes[1])
         self.assertFalse(self.source.exists())
 
     def test_vaapi_encoding_and_gpu_downscaling(self):
@@ -173,16 +208,16 @@ else:
         os.utime(self.source, (original_time, original_time))
         result, calls = self.run_compress()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("Video encoder: h264_vaapi", result.stdout)
+        self.assertIn("Video encoder: hevc_vaapi", result.stdout)
         self.assertEqual(len(calls), 2)
         encode = calls[-1]
         self.assertEqual(encode[encode.index('-vaapi_device') + 1], str(self.device))
-        self.assertEqual(encode[encode.index('-c:v') + 1], 'h264_vaapi')
+        self.assertEqual(encode[encode.index('-c:v') + 1], 'hevc_vaapi')
         self.assertEqual(encode[encode.index('-hwaccel') + 1], 'vaapi')
         self.assertEqual(encode[encode.index('-hwaccel_output_format') + 1], 'vaapi')
         self.assertLess(encode.index('-hwaccel'), encode.index('-i'))
         self.assertEqual(encode[encode.index('-vf') + 1],
-                         'scale_vaapi=w=-2:h=480:format=nv12')
+                         'scale_vaapi=w=-2:h=540:format=nv12')
         self.assertEqual(encode[encode.index('-b:v') + 1], '600k')
         self.assertEqual(encode[encode.index('-fpsmax') + 1], '30')
         self.assertEqual(encode[encode.index('-c:a') + 1], 'copy')
@@ -223,9 +258,9 @@ else:
         self.assertEqual(len(calls), 3)
         self.assertIn('-hwaccel', calls[1])
         self.assertNotIn('-hwaccel', calls[2])
-        self.assertIn('h264_vaapi', calls[2])
+        self.assertIn('hevc_vaapi', calls[2])
         self.assertEqual(calls[2][calls[2].index('-vf') + 1],
-                         'scale=w=-2:h=480,format=nv12,hwupload')
+                         'scale=w=-2:h=540,format=nv12,hwupload')
         self.assertIn('retrying with CPU decoding', result.stderr)
         self.assertEqual((self.root / 'video_out.mp4').read_bytes(), b'encoded video')
         self.assertFalse(self.source.exists())
@@ -273,7 +308,7 @@ else:
         self.log.unlink()
         result, calls = self.run_compress()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn('libx264', calls[-1])
+        self.assertIn('libx265', calls[-1])
 
     def test_concurrent_skip_cache_writers_preserve_both_entries(self):
         second = self.root / 'second.mp4'
@@ -309,8 +344,8 @@ else:
         self.env['PROBE_OK'] = '0'
         result, calls = self.run_compress()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn('Video encoder: libx264', result.stdout)
-        self.assertIn('libx264', calls[-1])
+        self.assertIn('Video encoder: libx265', result.stdout)
+        self.assertIn('libx265', calls[-1])
         self.assertNotIn('Estimated savings:', result.stdout)
         self.assertIn('Total saved: 50.00 MiB', result.stdout)
 
@@ -319,7 +354,7 @@ else:
         result, calls = self.run_compress()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len(calls), 1)
-        self.assertIn('libx264', calls[-1])
+        self.assertIn('libx265', calls[-1])
 
     def test_encoding_failure_preserves_original(self):
         self.env['ENCODE_OK'] = '0'
@@ -333,14 +368,14 @@ else:
     def test_failed_vaapi_encoding_retries_full_cpu_pipeline(self):
         self.tool("ffmpeg", (self.tools / "ffmpeg").read_text().replace(
             "if os.environ['ENCODE_OK'] != '1':",
-            "if 'h264_vaapi' in args and 'lavfi' not in args:"
+            "if 'hevc_vaapi' in args and 'lavfi' not in args:"
         ))
         self.env['DECODE_STATUS'] = '1'
         result, calls = self.run_compress()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn('libx264', calls[-1])
+        self.assertIn('libx265', calls[-1])
         self.assertNotIn('-vaapi_device', calls[-1])
-        self.assertEqual(calls[-1][calls[-1].index('-vf') + 1], 'scale=-2:480')
+        self.assertEqual(calls[-1][calls[-1].index('-vf') + 1], 'scale=-2:540')
         self.assertTrue((self.root / 'video_out.mp4').exists())
 
     def test_vaapi_interrupt_does_not_retry_or_continue_batch(self):
@@ -423,14 +458,14 @@ exit 255
         self.assertEqual(calls, [['-encoders']])
         self.assertTrue(self.source.exists())
 
-    def test_software_dry_run_reports_unknown_estimates(self):
+    def test_software_dry_run_uses_tier_bitrate(self):
         self.device.unlink()
         result, calls = self.run_compress('--dry-run')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(calls, [])
-        self.assertIn('Video encoder: libx264', result.stdout)
+        self.assertIn('Video encoder: libx265', result.stdout)
         row = next(line for line in result.stdout.splitlines() if line.startswith('candidate'))
-        self.assertEqual(row.split()[:4], ['candidate', '50.00', '-', '-'])
+        self.assertEqual(row.split()[:4], ['candidate', '50.00', '0.72', '98.6%'])
         self.assertTrue(self.source.exists())
 
     def test_normal_batch_scans_in_parallel_and_reuses_metadata(self):

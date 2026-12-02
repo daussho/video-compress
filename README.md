@@ -10,7 +10,7 @@ Supports macOS, Ubuntu (including Kubuntu), and Arch Linux. Requires Bash, Git, 
 
 The installer installs missing Git and FFmpeg dependencies using Homebrew, apt, or pacman. On macOS, install Homebrew from https://brew.sh first if dependencies are missing. On Linux, installing dependencies may request your sudo password. On Arch Linux, the installer uses the existing pacman package databases. If package downloads fail because those databases are stale, run `sudo pacman -Syu` and retry.
 
-Linux GPU encoding requires FFmpeg with `h264_vaapi`, a working VA-API driver, and read/write access to a `/dev/dri/renderD*` device. On Ubuntu, Intel GPUs typically need `intel-media-va-driver` (install with `sudo apt install intel-media-va-driver` if missing). A one-frame GPU encoding/scaling check selects the first working device; otherwise the script uses software encoding. The selected encoder is printed at startup. To select a particular device, set `VCOMPRESS_VAAPI_DEVICE=/dev/dri/renderD128`.
+Linux GPU encoding requires FFmpeg with `hevc_vaapi`, a working VA-API driver, and read/write access to a `/dev/dri/renderD*` device. On Ubuntu, Intel GPUs typically need `intel-media-va-driver` (install with `sudo apt install intel-media-va-driver` if missing). A one-frame GPU encoding/scaling check selects the first working device; otherwise the script uses software encoding. The selected encoder is printed at startup. To select a particular device, set `VCOMPRESS_VAAPI_DEVICE=/dev/dri/renderD128`.
 
 ## Install
 
@@ -55,6 +55,22 @@ vcompress --verbose "/path/to/video.mp4"
 vcompress --dry-run --recursive "/path/to/videos"
 ```
 
+Choose an encoding tier with `--tier`. Balanced is the default.
+
+| Tier | Codec | Maximum height | Target video bitrate |
+|---|---|---:|---:|
+| `compact` | H.265 | 480p | 450 kb/s |
+| `balanced` | H.265 | 540p | 600 kb/s |
+| `detail` | H.265 | 720p | 1,600 kb/s |
+
+```bash
+vcompress --tier compact "/path/to/video.mp4"
+vcompress --tier balanced --dry-run "/path/to/videos"
+vcompress --tier detail --recursive "/path/to/videos"
+```
+
+All tiers cap frame rate at 30 fps, preserve aspect ratio, and copy the first audio stream. Smaller videos are not upscaled. Existing valid `_out.mp4` files are skipped even when a different tier is selected. Software encoding requires FFmpeg with `libx265`.
+
 Directory mode recognizes `.mp4`, `.mov`, `.mkv`, `.webm`, `.m4v`, `.avi`, `.mpg`, `.mpeg`, `.ts`, `.mts`, and `.m2ts`, case-insensitively. Files are processed sequentially in filesystem traversal order, without explicit sorting. Symlink files are not processed.
 
 By default, output shows the current file, per-video progress with speed and estimated time remaining when duration is known, skip/error messages, and the final size table. Use `--verbose` to include the FFmpeg banner, stream metadata, savings estimates, and detailed per-file statistics. Errors remain visible in both modes.
@@ -67,21 +83,21 @@ On macOS, a failed VideoToolbox decode or filter pass retries with CPU decoding 
 
 ## GPU diagnostics
 
-Run `vcompress --check-gpu` to test H.264 hardware encoding, hardware decoding, scaling, and the complete pipeline. It uses a generated temporary sample and removes it when the check ends. On Linux it shows the VA-API device. Failed stages show FFmpeg's error output and exit with status 1. All stages must pass for exit status 0.
+Run `vcompress --check-gpu` to test H.265 hardware encoding, hardware decoding, scaling, and the complete pipeline. It uses a generated temporary sample and removes it when the check ends. On Linux it shows the VA-API device. Failed stages show FFmpeg's error output and exit with status 1. All stages must pass for exit status 0.
 
-The sample tests H.264. Other input codecs and profiles may have different hardware support.
+Use `--tier detail --check-gpu` to test a different tier bitrate. The sample tests H.265. Other input codecs and profiles may have different hardware support.
 
 ## Dry run
 
 `--dry-run` applies the same size, bitrate, existing-output, and estimated-savings checks without encoding videos or changing originals or outputs. The table shows candidates, skipped files, failures, original sizes, estimated output sizes, and estimated savings. It also works with single files, `--recursive`, and `--verbose`. Directory dry runs scan metadata for up to four files at a time and keep the report rows in traversal order.
 
-Hardware estimates use duration, 600 kb/s video, and copied audio bitrate, excluding container overhead. Missing duration/audio bitrate and software CRF encoding show `-` for unknown estimates; those files can remain candidates because only an actual encode establishes savings. Linux dry runs check encoder listings and readable/writable GPU devices but skip the test encode. GPU availability and final savings are not guaranteed. A normal run still enforces the actual 20% savings minimum before deleting originals.
+Estimates use duration, the selected tier bitrate, and copied audio bitrate, excluding container overhead. Missing duration/audio bitrate shows `-` for unknown estimates; those files can remain candidates because only an actual encode establishes savings. Linux dry runs check encoder listings and readable/writable GPU devices but skip the test encode. GPU availability and final savings are not guaranteed. A normal run still enforces the actual 20% savings minimum before deleting originals.
 
 The dry-run summary totals the original size, estimated output size, and estimated savings for candidates with estimates. Totals use MiB or GiB, and the summary counts candidates with unknown estimates separately.
 
 ## Tab completion
 
-Complete `vcompress --rec` to `--recursive`, `--up` to `--update`, `--ver` to `--verbose`, or `--dry` to `--dry-run`, by pressing Tab. Normal file and directory completion is preserved.
+Complete `vcompress --rec` to `--recursive`, `--up` to `--update`, `--ver` to `--verbose`, or `--dry` to `--dry-run`, by pressing Tab. Tier names also complete after `--tier`. Normal file and directory completion is preserved.
 
 For Zsh, run these lines now and add them to `~/.zshrc`, after any shell framework initialization:
 
@@ -102,14 +118,14 @@ If your macOS Bash login shell does not load `~/.bashrc`, put the source line in
 ## Compression rules
 
 - Skip files smaller than 50 MiB. Exactly 50 MiB is eligible.
-- Skip video bitrates at or below 600 kb/s, or unknown video bitrates.
+- Skip video bitrates at or below the selected tier bitrate, or unknown video bitrates.
 - Skip generated `_out` and `.part` files, and files with an existing valid output.
-- Downscale videos taller than 480 pixels to 480 pixels high. Smaller videos are not upscaled.
+- Downscale videos taller than the selected tier height to that height. Smaller videos are not upscaled.
 - Cap frame rate at 30 fps. Lower frame rates are preserved.
-- Encode the first video stream as H.264 and copy the first audio stream, if present. Other streams are not included.
-- Use Apple VideoToolbox hardware decoding, scaling, and encoding when its encoder is available, targeting 600 kb/s video. On Linux, VA-API keeps decoded frames on the GPU for scaling, pixel format conversion if needed, and H.264 encoding at 600 kb/s. Compatible 8-bit 4:2:0 inputs at 480p or below go directly from the GPU decoder to the encoder. If hardware decoding fails, the script retries with CPU decoding and scaling followed by VA-API encoding. If that also fails, it retries the complete pipeline on the CPU at the same 600 kb/s video target. If the startup check finds no working hardware encoder, the script uses `libx264` with `ultrafast` and CRF 28.
+- Encode the first video stream as H.265 and copy the first audio stream, if present. Other streams are not included.
+- Use Apple VideoToolbox hardware decoding, scaling, and H.265 encoding when available. Linux uses VA-API. If hardware decoding fails, retry with CPU decoding and scaling plus hardware encoding. Linux retries with software `libx265` if VA-API encoding also fails. Software encoding uses preset `fast`. Every path targets the selected tier bitrate.
 
-For hardware encoding, estimated output size uses duration, the 600 kb/s video target, and the copied audio bitrate. Estimated savings below 20% skip encoding. Missing estimation metadata and software CRF encoding use only the final-size check.
+Estimated savings below 20% skip encoding. Missing estimation metadata uses the final-size check.
 
 After encoding, actual savings must reach 20%. Otherwise, the temporary output is discarded and the original is kept. The output preserves the original file’s modification and access times. On macOS, creation time is also preserved when `SetFile` is available. Linux creation time is not portably writable. Accepted output is saved beside the original as `<name>_out.mp4`, then the original is deleted. Failed encodes may leave `<name>_out.part.mp4` for inspection.
 

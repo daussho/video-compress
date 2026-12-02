@@ -43,9 +43,17 @@ recursive=false
 verbose=false
 dry_run=false
 check_gpu=false
+tier=balanced
 target=
-for arg in "$@"; do
+while (( $# )); do
+  arg="$1"
   case "$arg" in
+    --tier)
+      if (( $# < 2 )); then echo "Missing value for --tier" >&2; exit 1; fi
+      tier="$2"
+      shift
+      ;;
+    --tier=*) tier="${arg#*=}" ;;
     --recursive) recursive=true ;;
     --verbose) verbose=true ;;
     --dry-run) dry_run=true ;;
@@ -59,7 +67,16 @@ for arg in "$@"; do
       target="$arg"
       ;;
   esac
+  shift
 done
+case "$tier" in
+  compact) max_height=480; video_kbps=450 ;;
+  balanced) max_height=540; video_kbps=600 ;;
+  detail) max_height=720; video_kbps=1600 ;;
+  *) echo "Unknown tier: $tier (choose compact, balanced, or detail)" >&2; exit 1 ;;
+esac
+video_bitrate=$((video_kbps * 1000))
+
 gpu_stage() {
   local stage="$1"
   shift
@@ -77,13 +94,13 @@ check_gpu_pipeline() {
   local device_args=() upload_args=() decode_args=() encoder_args=()
   case "$platform" in
     Darwin)
-      gpu_encoder=h264_videotoolbox
+      gpu_encoder=hevc_videotoolbox
       scale=scale_vt=320:240
       decode_args=(-hwaccel videotoolbox -hwaccel_output_format videotoolbox_vld)
       encoder_args=(-allow_sw 0)
       ;;
     Linux)
-      gpu_encoder=h264_vaapi
+      gpu_encoder=hevc_vaapi
       scale=scale_vaapi=w=320:h=240:format=nv12
       upload_args=(-vf 'format=nv12,hwupload')
       decode_args=(-hwaccel vaapi -hwaccel_output_format vaapi)
@@ -102,28 +119,28 @@ check_gpu_pipeline() {
       fi
       printf 'VA-API device: %s\n' "$device"
       device_args=(-vaapi_device "$device")
-      if gpu_stage "H.264 hardware encoding ($gpu_encoder)" "${device_args[@]}" \
+      if gpu_stage "H.265 hardware encoding ($gpu_encoder)" "${device_args[@]}" \
         -y -f lavfi -i color=size=640x480:rate=30 "${upload_args[@]}" \
-        -frames:v 3 -c:v "$gpu_encoder" -b:v 600k "$sample"; then
+        -frames:v 3 -c:v "$gpu_encoder" -b:v "${video_kbps}k" "$sample"; then
         break
       fi
       rm -f -- "$sample"
     done
     if [[ ! -s "$sample" ]]; then
-      echo "Hardware H.264 encoding unavailable on $platform." >&2
+      echo "Hardware H.265 encoding unavailable on $platform." >&2
       return 1
     fi
   else
-    gpu_stage "H.264 hardware encoding ($gpu_encoder)" -f lavfi -i color=size=640x480:rate=30 \
-      -frames:v 3 -c:v "$gpu_encoder" "${encoder_args[@]}" -b:v 600k "$sample" || return 1
+    gpu_stage "H.265 hardware encoding ($gpu_encoder)" -f lavfi -i color=size=640x480:rate=30 \
+      -frames:v 3 -c:v "$gpu_encoder" "${encoder_args[@]}" -b:v "${video_kbps}k" "$sample" || return 1
   fi
 
   local input_args=("${device_args[@]}" "${decode_args[@]}" -i "$sample" -an -frames:v 3)
-  gpu_stage "H.264 hardware decoding" "${input_args[@]}" -f null - || return 1
+  gpu_stage "H.265 hardware decoding" "${input_args[@]}" -f null - || return 1
   gpu_stage "hardware scaling" "${input_args[@]}" -vf "$scale" -f null - || return 1
   gpu_stage "hardware decode, scale, and encode together" "${input_args[@]}" \
-    -vf "$scale" -c:v "$gpu_encoder" "${encoder_args[@]}" -b:v 600k -f null - || return 1
-  printf 'Hardware H.264 pipeline available: %s\n' "$gpu_encoder"
+    -vf "$scale" -c:v "$gpu_encoder" "${encoder_args[@]}" -b:v "${video_kbps}k" -f null - || return 1
+  printf 'Hardware H.265 pipeline available: %s\n' "$gpu_encoder"
 }
 
 if [[ "$platform" == Linux ]]; then
@@ -131,8 +148,8 @@ if [[ "$platform" == Linux ]]; then
   [[ -z "${VCOMPRESS_VAAPI_DEVICE:-}" ]] || devices=("$VCOMPRESS_VAAPI_DEVICE")
 fi
 if "$check_gpu"; then
-  if (( $# != 1 )); then
-    echo "Usage: $0 --check-gpu" >&2
+  if [[ -n "$target" ]] || "$recursive" || "$dry_run" || "$verbose"; then
+    echo "Usage: $0 [--tier compact|balanced|detail] --check-gpu" >&2
     exit 1
   fi
   command -v ffmpeg >/dev/null || { echo "Missing command: ffmpeg" >&2; exit 1; }
@@ -141,7 +158,7 @@ if "$check_gpu"; then
 fi
 
 if [[ -z "$target" || ! -e "$target" ]]; then
-  echo "Usage: $0 [--recursive] [--verbose] [--dry-run] <video-file-or-directory> | --update | --check-gpu" >&2
+  echo "Usage: $0 [--tier compact|balanced|detail] [--recursive] [--verbose] [--dry-run] <video-file-or-directory> | --update | --check-gpu" >&2
   exit 1
 fi
 # Keep relative filenames from being interpreted as command options.
@@ -149,29 +166,25 @@ fi
 for tool in ffmpeg ffprobe; do
   command -v "$tool" >/dev/null || { echo "Missing command: $tool" >&2; exit 1; }
 done
-hardware=false
-encoder=libx264
-if [[ "$platform" == Darwin ]] && ffmpeg -encoders 2>/dev/null | grep -q h264_videotoolbox; then
-  hardware=true
-  encoder=h264_videotoolbox
+encoder=libx265
+if [[ "$platform" == Darwin ]] && ffmpeg -encoders 2>/dev/null | grep -q hevc_videotoolbox; then
+  encoder=hevc_videotoolbox
 elif [[ "$platform" == Linux ]]; then
   # Probe an actual encode: an advertised encoder alone does not prove that
   # the driver, device permissions, and GPU support are usable.
   for device in "${devices[@]}"; do
     [[ -r "$device" && -w "$device" ]] || continue
     if "$dry_run"; then
-      if ffmpeg -encoders 2>/dev/null | grep -q h264_vaapi; then
-        hardware=true
-        encoder=h264_vaapi
+      if ffmpeg -encoders 2>/dev/null | grep -q hevc_vaapi; then
+        encoder=hevc_vaapi
       fi
       break
     fi
     if ffmpeg -hide_banner -loglevel error -nostdin -vaapi_device "$device" \
       -f lavfi -i color=size=640x480:rate=30 \
       -vf 'format=nv12,hwupload,scale_vaapi=w=320:h=240:format=nv12' \
-      -frames:v 1 -c:v h264_vaapi -b:v 600k -f null - >/dev/null 2>&1; then
-      hardware=true
-      encoder=h264_vaapi
+      -frames:v 1 -c:v hevc_vaapi -b:v "${video_kbps}k" -f null - >/dev/null 2>&1; then
+      encoder=hevc_vaapi
       vaapi_device="$device"
       break
     fi
@@ -180,7 +193,7 @@ fi
 skip_root="$target"
 [[ -d "$skip_root" ]] || skip_root=$(dirname "$target")
 skip_root=$(cd "$skip_root" && pwd -P)
-skip_settings="v1:$encoder:600k:480p:30fps:crf28:ultrafast:min$min_savings:${vaapi_device:-}:${LIBVA_DRIVER_NAME:-}"
+skip_settings="v2:$tier:$encoder:${video_kbps}k:${max_height}p:30fps:fast:min$min_savings:${vaapi_device:-}:${LIBVA_DRIVER_NAME:-}"
 skip_cache_enabled=false
 if command -v python3 >/dev/null; then
   skip_cache_enabled=true
@@ -224,6 +237,7 @@ detail() {
   if "$verbose"; then printf '%s\n' "$*"; fi
 }
 echo "Video encoder: $encoder"
+echo "Tier: $tier (H.265, max ${max_height}p, ${video_kbps} kb/s, max 30 fps)"
 if "$dry_run"; then
   echo "Dry run: no videos encoded or changed. GPU availability is not verified."
   echo "Estimates exclude container overhead; unknown estimates are shown as -."
@@ -384,38 +398,36 @@ compress_video() {
     echo "Skipped: unknown video bitrate: $f"
     return 2
   fi
-  if (( bitrate <= 600000 )); then
+  if (( bitrate <= video_bitrate )); then
     echo "Skipped: video bitrate ${bitrate} bps: $f"
     return 2
   fi
 
-  # CRF software encoding has no fixed bitrate, so only predict hardware output.
-  if "$hardware"; then
-    if duration=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$f") && \
-      audio_info=$(ffprobe -v error -select_streams a:0 \
-        -show_entries stream=codec_type,bit_rate -of csv=p=0 "$f"); then
-      audio_bitrate=0
-      if [[ -n "$audio_info" ]]; then
-        IFS=, read -r audio_type audio_bitrate <<< "$audio_info"
-      fi
-      if [[ "$duration" =~ ^[0-9]+([.][0-9]+)?$ && "$audio_bitrate" =~ ^[0-9]+$ ]] && \
-        awk -v d="$duration" 'BEGIN {exit !(d > 0)}'; then
-        estimated_savings=$(awk -v d="$duration" -v a="$audio_bitrate" -v size="$source_size" \
-          'BEGIN {printf "%.1f", (1 - d * (600000 + a) / 8 / size) * 100}')
-        estimated_size=$(awk -v d="$duration" -v a="$audio_bitrate" \
-          'BEGIN {printf "%.0f", d * (600000 + a) / 8}')
-        detail "Estimated savings: ${estimated_savings}%: $f"
-        if awk -v d="$duration" -v a="$audio_bitrate" -v size="$source_size" -v min="$min_savings" \
-          'BEGIN {exit !(d * (600000 + a) / 8 > size * (100 - min) / 100)}'; then
-          echo "Skipped: estimated savings below ${min_savings}%: $f"
-          return 2
-        fi
-      else
-        detail "Estimate unavailable, will check actual savings: $f"
+  # All tiers target a bitrate, including software fallback.
+  if duration=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$f") && \
+    audio_info=$(ffprobe -v error -select_streams a:0 \
+      -show_entries stream=codec_type,bit_rate -of csv=p=0 "$f"); then
+    audio_bitrate=0
+    if [[ -n "$audio_info" ]]; then
+      IFS=, read -r audio_type audio_bitrate <<< "$audio_info"
+    fi
+    if [[ "$duration" =~ ^[0-9]+([.][0-9]+)?$ && "$audio_bitrate" =~ ^[0-9]+$ ]] && \
+      awk -v d="$duration" 'BEGIN {exit !(d > 0)}'; then
+      estimated_savings=$(awk -v v="$video_bitrate" -v d="$duration" -v a="$audio_bitrate" -v size="$source_size" \
+        'BEGIN {printf "%.1f", (1 - d * (v + a) / 8 / size) * 100}')
+      estimated_size=$(awk -v v="$video_bitrate" -v d="$duration" -v a="$audio_bitrate" \
+        'BEGIN {printf "%.0f", d * (v + a) / 8}')
+      detail "Estimated savings: ${estimated_savings}%: $f"
+      if awk -v v="$video_bitrate" -v d="$duration" -v a="$audio_bitrate" -v size="$source_size" -v min="$min_savings" \
+        'BEGIN {exit !(d * (v + a) / 8 > size * (100 - min) / 100)}'; then
+        echo "Skipped: estimated savings below ${min_savings}%: $f"
+        return 2
       fi
     else
       detail "Estimate unavailable, will check actual savings: $f"
     fi
+  else
+    detail "Estimate unavailable, will check actual savings: $f"
   fi
 
   if "$dry_run" || "${scan_only:-false}"; then return 3; fi
@@ -425,19 +437,19 @@ compress_video() {
   fi
   filters=()
   printf 'Compressing: %s\n' "$f"
-  if [[ "$encoder" == h264_videotoolbox ]]; then
-    (( height <= 480 )) || filters=(-vf "scale_vt=-2:480")
+  if [[ "$encoder" == hevc_videotoolbox ]]; then
+    (( height <= max_height )) || filters=(-vf "scale_vt=-2:$max_height")
     if encode_video "$duration" -nostdin -xerror -y -hwaccel videotoolbox -hwaccel_output_format videotoolbox_vld -i "$f" \
-      -map 0:v:0 -map '0:a:0?' -c:v h264_videotoolbox -b:v 600k -fpsmax 30 -tag:v avc1 "${filters[@]}" -c:a copy "$part"; then
+      -map 0:v:0 -map '0:a:0?' -c:v hevc_videotoolbox -b:v "${video_kbps}k" -fpsmax 30 -tag:v hvc1 "${filters[@]}" -c:a copy "$part"; then
       :
     else
       encode_status=$?
       case "$encode_status" in 130|255) interrupt_batch ;; esac
       echo "VideoToolbox hardware decoding/filtering failed; retrying with CPU decoding and scaling: $f" >&2
       filters=(-vf 'format=nv12')
-      (( height <= 480 )) || filters=(-vf 'scale=-2:480,format=nv12')
+      (( height <= max_height )) || filters=(-vf "scale=-2:$max_height,format=nv12")
       if encode_video "$duration" -nostdin -y -i "$f" \
-        -map 0:v:0 -map '0:a:0?' -c:v h264_videotoolbox -b:v 600k -fpsmax 30 -tag:v avc1 "${filters[@]}" -c:a copy "$part"; then
+        -map 0:v:0 -map '0:a:0?' -c:v hevc_videotoolbox -b:v "${video_kbps}k" -fpsmax 30 -tag:v hvc1 "${filters[@]}" -c:a copy "$part"; then
         :
       else
         encode_status=$?
@@ -446,18 +458,18 @@ compress_video() {
         return 1
       fi
     fi
-  elif [[ "$encoder" == h264_vaapi ]]; then
+  elif [[ "$encoder" == hevc_vaapi ]]; then
     # VA-API decoders use NV12 surfaces for ordinary 8-bit 4:2:0 video.
-    # Other formats still need conversion before H.264 encoding.
-    if (( height > 480 )); then
-      filters=(-vf 'scale_vaapi=w=-2:h=480:format=nv12')
+    # Other formats still need conversion before H.265 encoding.
+    if (( height > max_height )); then
+      filters=(-vf "scale_vaapi=w=-2:h=$max_height:format=nv12")
     elif [[ "$pixel_format" != yuv420p && "$pixel_format" != nv12 ]]; then
       filters=(-vf 'scale_vaapi=format=nv12')
     fi
-    detail "Trying VA-API decoding and H.264 encoding on $vaapi_device"
+    detail "Trying VA-API decoding and H.265 encoding on $vaapi_device"
     if encode_video "$duration" -nostdin -xerror -y -vaapi_device "$vaapi_device" \
       -hwaccel vaapi -hwaccel_output_format vaapi -i "$f" \
-      -map 0:v:0 -map '0:a:0?' -c:v h264_vaapi -b:v 600k -fpsmax 30 -tag:v avc1 "${filters[@]}" -c:a copy "$part"; then
+      -map 0:v:0 -map '0:a:0?' -c:v hevc_vaapi -b:v "${video_kbps}k" -fpsmax 30 -tag:v hvc1 "${filters[@]}" -c:a copy "$part"; then
       :
     else
       encode_status=$?
@@ -465,18 +477,18 @@ compress_video() {
       case "$encode_status" in 130|255) interrupt_batch ;; esac
       echo "VA-API hardware decoding/filtering failed; retrying with CPU decoding: $f" >&2
       filters=(-vf 'format=nv12,hwupload')
-      (( height <= 480 )) || filters=(-vf 'scale=w=-2:h=480,format=nv12,hwupload')
+      (( height <= max_height )) || filters=(-vf "scale=w=-2:h=$max_height,format=nv12,hwupload")
       if encode_video "$duration" -nostdin -y -vaapi_device "$vaapi_device" -i "$f" \
-        -map 0:v:0 -map '0:a:0?' -c:v h264_vaapi -b:v 600k -fpsmax 30 -tag:v avc1 "${filters[@]}" -c:a copy "$part"; then
+        -map 0:v:0 -map '0:a:0?' -c:v hevc_vaapi -b:v "${video_kbps}k" -fpsmax 30 -tag:v hvc1 "${filters[@]}" -c:a copy "$part"; then
         :
       else
         encode_status=$?
         case "$encode_status" in 130|255) interrupt_batch ;; esac
         echo "VA-API encoding failed; retrying with CPU decoding, scaling, and encoding: $f" >&2
         filters=()
-        (( height <= 480 )) || filters=(-vf "scale=-2:480")
+        (( height <= max_height )) || filters=(-vf "scale=-2:$max_height")
         if encode_video "$duration" -nostdin -y -i "$f" -map 0:v:0 -map '0:a:0?' \
-          -c:v libx264 -preset ultrafast -b:v 600k -fpsmax 30 \
+          -c:v libx265 -tag:v hvc1 -preset fast -b:v "${video_kbps}k" -fpsmax 30 \
           "${filters[@]}" -c:a copy "$part"; then
           :
         else
@@ -488,8 +500,8 @@ compress_video() {
       fi
     fi
   else
-    (( height <= 480 )) || filters=(-vf "scale=-2:480")
-    if ! encode_video "$duration" -nostdin -y -i "$f" -map 0:v:0 -map '0:a:0?' -c:v libx264 -preset ultrafast -crf 28 -fpsmax 30 \
+    (( height <= max_height )) || filters=(-vf "scale=-2:$max_height")
+    if ! encode_video "$duration" -nostdin -y -i "$f" -map 0:v:0 -map '0:a:0?' -c:v libx265 -tag:v hvc1 -preset fast -b:v "${video_kbps}k" -fpsmax 30 \
       "${filters[@]}" -c:a copy "$part"; then
       echo "Error: compression failed: $f" >&2
       return 1

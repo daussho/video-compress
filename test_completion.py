@@ -13,7 +13,8 @@ class CompletionTests(unittest.TestCase):
             for prefix, expected in (("--rec", "--recursive"), ("--up", "--update"),
                                      ("--ver", "--verbose"),
                                      ("--dry", "--dry-run"), ("--check", "--check-gpu"),
-                                     ("--", "--recursive\n--update\n--verbose\n--dry-run\n--check-gpu"), ("file name", ""),
+                                     ("--", "--recursive\n--update\n--verbose\n--dry-run\n--check-gpu\n--tier"), ("file name", ""),
+                                     ("--tier=d", "--tier=detail"),
                                      ("--unknown", ""), ("", "")):
                 with self.subTest(shell=shell, prefix=prefix):
                     result = subprocess.run([shell, "-c", '''
@@ -29,6 +30,17 @@ if (( ${#COMPREPLY[@]} )); then printf '%s\\n' "${COMPREPLY[@]}"; fi
             registration = subprocess.check_output([shell, "-c", 'source "$1"; complete -p vcompress',
                                                     "test", str(ROOT / "completions/vcompress.bash")], text=True)
             self.assertIn("-o default", registration)
+
+    def test_bash_tier_value_completion(self):
+        result = subprocess.run(["/bin/bash", "-c", """
+source "$1"
+COMP_WORDS=(vcompress --tier b)
+COMP_CWORD=2
+_vcompress_complete
+printf '%s\n' "${COMPREPLY[@]}"
+""", "test", str(ROOT / "completions/vcompress.bash")], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "balanced")
 
     @unittest.skipUnless(shutil.which("zsh"), "Zsh not installed")
     def test_zsh_registration_flags_and_file_completion(self):
