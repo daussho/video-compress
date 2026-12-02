@@ -138,7 +138,7 @@ Development builds report `dev` and require rebuilding from source.
 
 ## Build and test
 
-Go 1.23 or newer is needed for development:
+Go 1.27 or newer is needed for development:
 
 ```bash
 go build -o bin/vcompress ./cmd/vcompress
@@ -153,7 +153,7 @@ Running `bash install.sh` from a checkout builds and installs a development bina
 
 Tests use disposable files and subprocess tools for tier selection, fallback, cancellation, metadata scanning, legacy cache compatibility, cache writers, timestamps, unsafe outputs, installer checksums, and command protection. The opt-in integration test uses real FFmpeg software encoding and decodes the resulting HEVC file.
 
-CI and release jobs use the shared labels `self-hosted`, `Linux`, `X64`, and `homelab`. GitHub automatically assigns each job to an available matching runner, including newly registered runners with these labels. CI runs race tests, vet, Bash/Zsh/Fish completion tests, real FFmpeg integration, and cross-builds four binaries. The runner needs Fish, Zsh, a C compiler for race tests, and FFmpeg/ffprobe. Provision these in the runner image. The dependency helper can install missing tools with apt or pacman when root or passwordless sudo is available. Native macOS behavior can be tested locally with `go test -race ./...`.
+CI and release jobs use the shared labels `self-hosted`, `Linux`, `X64`, and `homelab`. GitHub automatically assigns each job to an available matching runner, including newly registered runners with these labels. CI runs race tests, vet, Bash/Zsh/Fish completion tests, real FFmpeg integration, and cross-builds binaries for macOS ARM64 and Linux AMD64. The runner needs Fish, Zsh, a C compiler for race tests, and FFmpeg/ffprobe. Provision these in the runner image. The dependency helper can install missing tools with apt or pacman when root or passwordless sudo is available. Native macOS behavior can be tested locally with `go test -race ./...`.
 
 ## Publish a release
 
