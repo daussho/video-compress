@@ -10,15 +10,8 @@ done
 elevate=()
 if [[ "$(id -u)" != 0 ]]; then
   if ! command -v sudo >/dev/null; then
-    echo "Runner dependency provisioning requires root or sudo. Missing tools: ${missing[*]}" >&2
-    id
-    cat /etc/os-release
-    for tool in docker podman apt-get dpkg-deb cc curl tar unshare; do
-      command -v "$tool" || true
-    done
-    if command -v docker >/dev/null; then
-      docker info --format '{{.ServerVersion}}' || true
-    fi
+    echo "Missing CI tools: ${missing[*]}" >&2
+    echo "Preinstall these tools in the runner image, or provide root/passwordless sudo for provisioning." >&2
     exit 1
   fi
   elevate=(sudo -n)
