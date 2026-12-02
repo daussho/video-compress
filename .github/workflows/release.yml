@@ -4,6 +4,9 @@ on:
     tags: ['v*']
 permissions:
   contents: read
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   test:
     runs-on: [self-hosted, Linux, X64, homelab]
@@ -42,10 +45,52 @@ jobs:
           cp completions/vcompress.bash completions/vcompress.zsh completions/vcompress.fish dist/
           cd dist
           sha256sum vcompress_* vcompress.bash vcompress.zsh vcompress.fish > checksums.txt
-      - name: Ensure GitHub CLI
-        run: bash .github/scripts/install-ci-deps.sh gh
       - name: Publish release
+        uses: actions/github-script@v9.0.0
         env:
-          GH_TOKEN: ${{ github.token }}
           VERSION: ${{ github.ref_name }}
-        run: gh release create "$VERSION" dist/* --verify-tag --generate-notes
+        with:
+          script: |
+            const fs = require('node:fs');
+            const path = require('node:path');
+            const { owner, repo } = context.repo;
+            const tag = process.env.VERSION;
+            const prerelease = tag.includes('-');
+            const releases = await github.paginate(github.rest.repos.listReleases, {
+              owner, repo, per_page: 100
+            });
+            let release = releases.find(item => item.tag_name === tag);
+            if (release && !release.draft) {
+              throw new Error('Release is already published: ' + tag);
+            }
+            if (!release) {
+              const { data: notes } = await github.rest.repos.generateReleaseNotes({
+                owner, repo, tag_name: tag
+              });
+              const { data } = await github.rest.repos.createRelease({
+                owner, repo, tag_name: tag, name: tag, body: notes.body,
+                draft: true, prerelease
+              });
+              release = data;
+            }
+            const assets = await github.paginate(github.rest.repos.listReleaseAssets, {
+              owner, repo, release_id: release.id, per_page: 100
+            });
+            for (const name of fs.readdirSync('dist').sort()) {
+              const existing = assets.find(item => item.name === name);
+              if (existing) {
+                await github.rest.repos.deleteReleaseAsset({
+                  owner, repo, asset_id: existing.id
+                });
+              }
+              await github.rest.repos.uploadReleaseAsset({
+                owner, repo, release_id: release.id, name,
+                data: fs.readFileSync(path.join('dist', name)),
+                headers: { 'content-type': 'application/octet-stream' }
+              });
+            }
+            await github.rest.repos.updateRelease({
+              owner, repo, release_id: release.id, draft: false, prerelease,
+              make_latest: prerelease ? 'false' : 'legacy'
+            });
+            core.notice('Published ' + release.html_url);

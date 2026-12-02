@@ -32,7 +32,6 @@ elif command -v pacman >/dev/null; then
     case "$tool" in
       ffprobe) packages+=(ffmpeg) ;;
       cc) packages+=(gcc) ;;
-      gh) packages+=(github-cli) ;;
       *) packages+=("$tool") ;;
     esac
   done
