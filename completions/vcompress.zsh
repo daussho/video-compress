@@ -1,5 +1,9 @@
+autoload -Uz compinit
+(( $+functions[compdef] )) || compinit
+
 _vcompress() {
   _arguments \
+    '--autocomplete[Print shell completion script]:shell:(bash zsh fish)' \
     '--tier[Select HEVC encoding tier]:tier:(compact balanced detail)' \
     '--recursive[Include subdirectories]' \
     '--update[Download and verify the latest release binary]' \

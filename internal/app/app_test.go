@@ -845,7 +845,8 @@ func TestCacheRefusesSymlinksAndChangedInputs(t *testing.T) {
 
 func TestBashFlagAndEqualsCompletion(t *testing.T) {
 	for _, test := range []struct{ prefix, want string }{
-		{"--dr", "--dry-run"}, {"--tier=d", "--tier=detail"}, {"-h", "-h"},
+		{"--dr", "--dry-run"}, {"--tier=d", "--tier=detail"},
+		{"--autocomplete=z", "--autocomplete=zsh"}, {"-h", "-h"},
 	} {
 		output, err := exec.Command("/bin/bash", "-c", `
 source ../../completions/vcompress.bash
@@ -871,6 +872,8 @@ func TestFishCompletions(t *testing.T) {
 		{"vcompress --ti", "--tier"},
 		{"vcompress --tier d", "detail"},
 		{"vcompress --tier=b", "balanced"},
+		{"vcompress --autocomplete z", "zsh"},
+		{"vcompress --autocomplete=f", "fish"},
 		{"vcompress -", "--dry-run"},
 	} {
 		output, err := exec.Command(fish, "--no-config", "-c",
@@ -887,6 +890,54 @@ func TestFishCompletions(t *testing.T) {
 	output, err := exec.Command(fish, "--no-config", "-c",
 		"source ../../completions/vcompress.fish; complete -C $argv[1]", "vcompress "+directory+"/vid").CombinedOutput()
 	if err != nil || !bytes.Contains(output, []byte("video")) {
+		t.Fatal(err, string(output))
+	}
+}
+
+func TestAutocompleteWithoutFFmpeg(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	for _, shell := range []string{"bash", "zsh", "fish"} {
+		for _, args := range [][]string{{"--autocomplete", shell}, {"--autocomplete=" + shell}} {
+			var out, stderr bytes.Buffer
+			code := Run(context.Background(), args, &out, &stderr, "dev")
+			expected, err := os.ReadFile("../../completions/vcompress." + shell)
+			if err != nil || code != 0 || !bytes.Equal(out.Bytes(), expected) || stderr.Len() != 0 {
+				t.Fatal(shell, code, err, out.String(), stderr.String())
+			}
+		}
+	}
+	for _, args := range [][]string{
+		{"--autocomplete"}, {"--autocomplete", ""}, {"--autocomplete", "unknown"},
+		{"--autocomplete", "zsh", "file.mp4"}, {"--autocomplete=zsh", "--update"},
+		{"--tier", "detail", "--autocomplete", "zsh"},
+	} {
+		var out, stderr bytes.Buffer
+		if code := Run(context.Background(), args, &out, &stderr, "dev"); code != 1 || out.Len() != 0 || stderr.Len() == 0 {
+			t.Fatal(args, code, out.String(), stderr.String())
+		}
+	}
+}
+
+func TestZshAutocompleteInitializesCompinit(t *testing.T) {
+	zsh, err := exec.LookPath("zsh")
+	if err != nil {
+		t.Skip("Zsh is tested in Linux CI")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	var out, stderr bytes.Buffer
+	if code := Run(context.Background(), []string{"--autocomplete", "zsh"}, &out, &stderr, "dev"); code != 0 {
+		t.Fatal(code, stderr.String())
+	}
+	script := filepath.Join(home, "vcompress.zsh")
+	if err := os.WriteFile(script, out.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	command := exec.Command(zsh, "-f", "-c", `
+source "$1"
+(( $+functions[compdef] )) && [[ "${_comps[vcompress]}" == _vcompress ]]
+`, "test", script)
+	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatal(err, string(output))
 	}
 }

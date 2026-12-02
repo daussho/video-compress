@@ -16,7 +16,7 @@ jobs:
           cache: false
       - name: Ensure shell and race-test tools
         run: bash .github/scripts/install-ci-deps.sh fish zsh cc
-      - run: test -z "$(gofmt -l cmd internal)"
+      - run: test -z "$(gofmt -l cmd internal completions)"
       - run: go vet ./...
       - run: go test -race ./...
       - run: bash -n install.sh compress.sh completions/vcompress.bash .github/scripts/install-ci-deps.sh

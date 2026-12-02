@@ -13,6 +13,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/daussho/video-compress/completions"
 )
 
 const minInputSize = 50 * 1024 * 1024
@@ -51,6 +53,17 @@ func Run(ctx context.Context, args []string, out, stderr io.Writer, version stri
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
+	}
+	if config.Autocomplete != "" {
+		script, err := completions.Script(config.Autocomplete)
+		if err == nil {
+			_, err = out.Write(script)
+		}
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		return 0
 	}
 	if config.ShowVersion {
 		fmt.Fprintln(out, "vcompress", version)
