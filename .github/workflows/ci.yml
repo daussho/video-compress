@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   test:
-    runs-on: [self-hosted, gh-runner-daussho_video-compress]
+    runs-on: [self-hosted, Linux, X64, homelab]
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-go@v7.1.0
@@ -21,7 +21,7 @@ jobs:
       - run: go test -race ./...
       - run: bash -n install.sh compress.sh completions/vcompress.bash .github/scripts/install-ci-deps.sh
   integration:
-    runs-on: [self-hosted, gh-runner-daussho_video-compress]
+    runs-on: [self-hosted, Linux, X64, homelab]
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-go@v7.1.0
@@ -32,7 +32,7 @@ jobs:
         run: bash .github/scripts/install-ci-deps.sh ffmpeg ffprobe
       - run: VCOMPRESS_INTEGRATION=1 go test ./internal/app -run TestRealFFmpeg -v
   build:
-    runs-on: [self-hosted, gh-runner-daussho_video-compress]
+    runs-on: [self-hosted, Linux, X64, homelab]
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-go@v7.1.0

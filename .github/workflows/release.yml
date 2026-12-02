@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   test:
-    runs-on: [self-hosted, gh-runner-daussho_video-compress]
+    runs-on: [self-hosted, Linux, X64, homelab]
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: actions/setup-go@v7.1.0
@@ -19,7 +19,7 @@ jobs:
       - run: go vet ./...
   release:
     needs: test
-    runs-on: [self-hosted, gh-runner-daussho_video-compress]
+    runs-on: [self-hosted, Linux, X64, homelab]
     permissions:
       contents: write
     steps:
