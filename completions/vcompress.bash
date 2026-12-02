@@ -10,7 +10,7 @@ _vcompress_complete() {
       [[ "--tier=$option" != "$current"* ]] || COMPREPLY+=("--tier=$option")
     done
   elif [[ "$current" == -* ]]; then
-    for option in --recursive --update --verbose --dry-run --check-gpu --tier; do
+    for option in --recursive --update --verbose --dry-run --check-gpu --tier --version --help -h; do
       [[ "$option" != "$current"* ]] || COMPREPLY+=("$option")
     done
   fi
