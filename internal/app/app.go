@@ -143,7 +143,7 @@ func (a *App) run(ctx context.Context) error {
 		return err
 	}
 	fmt.Fprintln(a.Out, "Video encoder:", a.Encoder)
-	fmt.Fprintf(a.Out, "Tier: %s (H.265, max %dp, %d kb/s, max 30 fps)\n",
+	fmt.Fprintf(a.Out, "Tier: %s (H.264, max %dp, %d kb/s, max 30 fps)\n",
 		a.Config.Tier.Name, a.Config.Tier.Height, a.Config.Tier.Kbps)
 	if a.Config.DryRun {
 		fmt.Fprintln(a.Out, "Dry run: no videos encoded or changed. GPU availability is not verified.")

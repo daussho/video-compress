@@ -1,6 +1,6 @@
 # video-compress
 
-`vcompress` compresses videos to H.265 MP4 with FFmpeg on macOS and Linux.
+`vcompress` compresses videos to H.264 MP4 with FFmpeg on macOS and Linux.
 
 **A successful encode replaces the original with `<name>_out.mp4`. Keep backups.** The output must contain a readable video stream and save at least 20% before the original is deleted. Use `--dry-run` to preview candidates and estimated savings.
 
@@ -40,7 +40,7 @@ During encoding, the CLI shows speed, progress, and ETA when duration is availab
 
 ## Hardware acceleration
 
-`vcompress` uses VideoToolbox on macOS or VA-API on Linux when available. It uses `libx265` when hardware encoding is unavailable or VA-API encoding fails. Use `vcompress --check-gpu` to test hardware encoding, decoding, scaling, and the full pipeline. On Linux, set `VCOMPRESS_VAAPI_DEVICE` to choose a render device.
+`vcompress` uses VideoToolbox on macOS or VA-API on Linux when available. It uses `libx264` when hardware encoding is unavailable or VA-API encoding fails. Use `vcompress --check-gpu` to test hardware encoding, decoding, scaling, and the full pipeline. On Linux, set `VCOMPRESS_VAAPI_DEVICE` to choose a render device.
 
 ## Shell completion
 
