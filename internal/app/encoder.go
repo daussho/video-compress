@@ -20,7 +20,7 @@ func devices() []string {
 }
 
 func (a *App) selectEncoder(ctx context.Context) error {
-	a.Encoder = "libx265"
+	a.Encoder = "libx264"
 	var listing bytes.Buffer
 	if err := command(ctx, "ffmpeg", []string{"-encoders"}, &listing, io.Discard); err != nil {
 		if ctx.Err() != nil || errors.Is(err, context.Canceled) {
@@ -28,11 +28,11 @@ func (a *App) selectEncoder(ctx context.Context) error {
 		}
 		return nil
 	}
-	if a.OS == "darwin" && strings.Contains(listing.String(), "hevc_videotoolbox") {
-		a.Encoder = "hevc_videotoolbox"
+	if a.OS == "darwin" && strings.Contains(listing.String(), "h264_videotoolbox") {
+		a.Encoder = "h264_videotoolbox"
 		return nil
 	}
-	if a.OS != "linux" || !strings.Contains(listing.String(), "hevc_vaapi") {
+	if a.OS != "linux" || !strings.Contains(listing.String(), "h264_vaapi") {
 		return nil
 	}
 	for _, device := range devices() {
@@ -43,15 +43,15 @@ func (a *App) selectEncoder(ctx context.Context) error {
 		file.Close()
 		if a.Config.DryRun {
 			// Preserve the selected device in the settings key for legacy cache hits.
-			a.Encoder, a.Device = "hevc_vaapi", device
+			a.Encoder, a.Device = "h264_vaapi", device
 			return nil
 		}
 		args := []string{"-hide_banner", "-loglevel", "error", "-nostdin", "-vaapi_device", device,
 			"-f", "lavfi", "-i", "color=size=640x480:rate=30", "-vf",
 			"format=nv12,hwupload,scale_vaapi=w=320:h=240:format=nv12", "-frames:v", "1",
-			"-c:v", "hevc_vaapi", "-b:v", fmt.Sprintf("%dk", a.Config.Tier.Kbps), "-f", "null", "-"}
+			"-c:v", "h264_vaapi", "-b:v", fmt.Sprintf("%dk", a.Config.Tier.Kbps), "-f", "null", "-"}
 		if err := command(ctx, "ffmpeg", args, io.Discard, io.Discard); err == nil {
-			a.Encoder, a.Device = "hevc_vaapi", device
+			a.Encoder, a.Device = "h264_vaapi", device
 			return nil
 		} else if ctx.Err() != nil || errors.Is(err, context.Canceled) {
 			return context.Canceled
@@ -74,7 +74,7 @@ func (a *App) attempts(media Media) []encodeAttempt {
 		cpuFilter = fmt.Sprintf("scale=-2:%d", tier.Height)
 	}
 	switch a.Encoder {
-	case "hevc_videotoolbox":
+	case "h264_videotoolbox":
 		gpuFilter := ""
 		if video.Height > tier.Height {
 			gpuFilter = fmt.Sprintf("scale_vt=-2:%d", tier.Height)
@@ -86,7 +86,7 @@ func (a *App) attempts(media Media) []encodeAttempt {
 			{"", []string{"-xerror", "-hwaccel", "videotoolbox", "-hwaccel_output_format", "videotoolbox_vld"}, gpuFilter, a.Encoder},
 			{"VideoToolbox hardware decoding/filtering failed; retrying with CPU decoding and scaling", nil, cpuFilter + "format=nv12", a.Encoder},
 		}
-	case "hevc_vaapi":
+	case "h264_vaapi":
 		gpuFilter := ""
 		if video.Height > tier.Height {
 			gpuFilter = fmt.Sprintf("scale_vaapi=w=-2:h=%d:format=nv12", tier.Height)
@@ -100,10 +100,10 @@ func (a *App) attempts(media Media) []encodeAttempt {
 		return []encodeAttempt{
 			{"", []string{"-xerror", "-vaapi_device", a.Device, "-hwaccel", "vaapi", "-hwaccel_output_format", "vaapi"}, gpuFilter, a.Encoder},
 			{"VA-API hardware decoding/filtering failed; retrying with CPU decoding and scaling", []string{"-vaapi_device", a.Device}, upload, a.Encoder},
-			{"VA-API encoding failed; retrying with CPU decoding, scaling, and encoding", nil, cpuFilter, "libx265"},
+			{"VA-API encoding failed; retrying with CPU decoding, scaling, and encoding", nil, cpuFilter, "libx264"},
 		}
 	default:
-		return []encodeAttempt{{Encoder: "libx265", Filter: cpuFilter}}
+		return []encodeAttempt{{Encoder: "libx264", Filter: cpuFilter}}
 	}
 }
 
@@ -111,9 +111,9 @@ func (a *App) encodeArgs(attempt encodeAttempt, source, output string) []string 
 	args := []string{"-nostdin", "-y"}
 	args = append(args, attempt.Input...)
 	args = append(args, "-i", source, "-map", "0:v:0", "-map", "0:a:0?", "-c:v", attempt.Encoder,
-		"-b:v", fmt.Sprintf("%dk", a.Config.Tier.Kbps), "-fpsmax", "30", "-tag:v", "hvc1")
-	if attempt.Encoder == "libx265" {
-		args = append(args, "-preset", "fast")
+		"-b:v", fmt.Sprintf("%dk", a.Config.Tier.Kbps), "-fpsmax", "30", "-tag:v", "avc1")
+	if attempt.Encoder == "libx264" {
+		args = append(args, "-preset", "fast", "-pix_fmt", "yuv420p")
 	}
 	if attempt.Filter != "" {
 		args = append(args, "-vf", attempt.Filter)

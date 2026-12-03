@@ -42,7 +42,7 @@ func TestToolProcess(t *testing.T) {
 		_ = file.Close()
 		if len(args) == 1 && args[0] == "-encoders" {
 			if os.Getenv("NO_GPU") == "" {
-				fmt.Println("hevc_vaapi hevc_videotoolbox")
+				fmt.Println("h264_vaapi h264_videotoolbox")
 			}
 			break
 		}
@@ -57,7 +57,7 @@ func TestToolProcess(t *testing.T) {
 			exit, _ = strconv.Atoi(os.Getenv("DECODE_FAIL"))
 			break
 		}
-		if !probe && contains(args, "hevc_vaapi") && os.Getenv("GPU_ENCODE_FAIL") != "" {
+		if !probe && contains(args, "h264_vaapi") && os.Getenv("GPU_ENCODE_FAIL") != "" {
 			exit = 1
 			break
 		}
@@ -285,7 +285,7 @@ func TestSuccessfulEncodePreservesTimeAndReportsSavings(t *testing.T) {
 	}
 	encodes := calls(t, f.log)
 	last := encodes[len(encodes)-1]
-	if !contains(last, "600k") || !contains(last, "hvc1") {
+	if !contains(last, "600k") || !contains(last, "avc1") {
 		t.Fatal(last)
 	}
 }
@@ -334,7 +334,7 @@ func TestFullCPUFallback(t *testing.T) {
 	}
 	list := calls(t, f.log)
 	last := list[len(list)-1]
-	if !contains(last, "libx265") || !contains(last, "scale=-2:540") || contains(last, "-hwaccel") {
+	if !contains(last, "libx264") || !contains(last, "yuv420p") || !contains(last, "scale=-2:540") || contains(last, "-hwaccel") {
 		t.Fatal(last)
 	}
 }
@@ -379,7 +379,7 @@ func TestLegacyCacheAndTierInvalidation(t *testing.T) {
 	config, _ := Parse([]string{f.source})
 	var out, stderr bytes.Buffer
 	root, _ := filepath.EvalSymlinks(f.dir)
-	a := &App{Config: config, Out: &out, Err: &stderr, OS: "linux", Root: root, Encoder: "hevc_vaapi", Device: f.device}
+	a := &App{Config: config, Out: &out, Err: &stderr, OS: "linux", Root: root, Encoder: "h264_vaapi", Device: f.device}
 	key, _ := cacheKey(root, f.source)
 	info, _ := os.Stat(f.source)
 	// Exact legacy JSON shape from the Bash/Python cache.
@@ -396,6 +396,11 @@ func TestLegacyCacheAndTierInvalidation(t *testing.T) {
 		t.Fatal("cache survived tier change")
 	}
 	a.Config = config
+	a.Encoder = "hevc_vaapi"
+	if a.cached(f.source, info) {
+		t.Fatal("cache survived codec change")
+	}
+	a.Encoder = "h264_vaapi"
 	if err := a.run(context.Background()); err != nil || a.Rows[0].Status != "skipped" {
 		t.Fatal(err, a.Rows)
 	}
@@ -417,7 +422,7 @@ func TestConcurrentCacheWritersMerge(t *testing.T) {
 		go func(path string) {
 			defer workers.Done()
 			info, _ := os.Lstat(path)
-			a := &App{Root: root, Config: Config{Tier: Tier{"balanced", 540, 600}}, Encoder: "libx265"}
+			a := &App{Root: root, Config: Config{Tier: Tier{"balanced", 540, 600}}, Encoder: "libx264"}
 			if err := a.saveSkip(context.Background(), Candidate{Path: path, Info: info}, 49000000); err != nil {
 				t.Error(err)
 			}
@@ -563,7 +568,7 @@ func TestRealFFmpeg(t *testing.T) {
 	}
 	config, _ := Parse([]string{source, "--tier", "compact"})
 	var out bytes.Buffer
-	a := &App{Config: config, Root: dir, OS: runtime.GOOS, Encoder: "libx265", Out: &out, Err: &stderr}
+	a := &App{Config: config, Root: dir, OS: runtime.GOOS, Encoder: "libx264", Out: &out, Err: &stderr}
 	result := a.inspect(ctx, source)
 	if result.Status != "candidate" {
 		t.Fatal(result)
@@ -574,7 +579,7 @@ func TestRealFFmpeg(t *testing.T) {
 	}
 	output, _ := outputs(source)
 	media, err := probe(ctx, output)
-	if err != nil || media.video().Codec != "hevc" || media.video().Height != 480 {
+	if err != nil || media.video().Codec != "h264" || media.video().Height != 480 {
 		t.Fatal(media, err)
 	}
 	if err := command(ctx, "ffmpeg", []string{"-v", "error", "-xerror", "-i", output, "-f", "null", "-"}, nil, &stderr); err != nil {
@@ -711,7 +716,7 @@ _vcompress
 func TestPipelineKeepsSmallInputsAndHandlesPixelFormats(t *testing.T) {
 	for _, platform := range []string{"darwin", "linux", "software"} {
 		config, _ := Parse([]string{"source"})
-		encoder := map[string]string{"darwin": "hevc_videotoolbox", "linux": "hevc_vaapi", "software": "libx265"}[platform]
+		encoder := map[string]string{"darwin": "h264_videotoolbox", "linux": "h264_vaapi", "software": "libx264"}[platform]
 		a := &App{Config: config, Encoder: encoder, Device: "/dev/dri/renderD128"}
 		media := Media{Streams: []stream{{Type: "video", Codec: "hevc", Height: 240, Width: 426, Pixel: "yuv420p"}}}
 		for _, attempt := range a.attempts(media) {

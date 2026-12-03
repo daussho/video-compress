@@ -29,16 +29,16 @@ func (a *App) diagnose(ctx context.Context) error {
 	bitrate := fmt.Sprintf("%dk", a.Config.Tier.Kbps)
 	switch a.OS {
 	case "darwin":
-		encoder, filter = "hevc_videotoolbox", "scale_vt=320:240"
+		encoder, filter = "h264_videotoolbox", "scale_vt=320:240"
 		encoding = []string{"-allow_sw", "0"}
-		if err := a.stage(ctx, "H.265 hardware encoding ("+encoder+")", []string{
+		if err := a.stage(ctx, "H.264 hardware encoding ("+encoder+")", []string{
 			"-f", "lavfi", "-i", "color=size=640x480:rate=30", "-frames:v", "3",
 			"-c:v", encoder, "-allow_sw", "0", "-b:v", bitrate, sample}); err != nil {
 			return err
 		}
 		input = []string{"-hwaccel", "videotoolbox", "-hwaccel_output_format", "videotoolbox_vld"}
 	case "linux":
-		encoder, filter = "hevc_vaapi", "scale_vaapi=w=320:h=240:format=nv12"
+		encoder, filter = "h264_vaapi", "scale_vaapi=w=320:h=240:format=nv12"
 		found := false
 		for _, device := range devices() {
 			file, err := os.OpenFile(device, os.O_RDWR, 0)
@@ -48,7 +48,7 @@ func (a *App) diagnose(ctx context.Context) error {
 			}
 			file.Close()
 			fmt.Fprintln(a.Out, "VA-API device:", device)
-			err = a.stage(ctx, "H.265 hardware encoding ("+encoder+")", []string{
+			err = a.stage(ctx, "H.264 hardware encoding ("+encoder+")", []string{
 				"-vaapi_device", device, "-f", "lavfi", "-i", "color=size=640x480:rate=30",
 				"-vf", "format=nv12,hwupload", "-frames:v", "3", "-c:v", encoder, "-b:v", bitrate, sample})
 			if ctx.Err() != nil {
@@ -61,13 +61,13 @@ func (a *App) diagnose(ctx context.Context) error {
 			}
 		}
 		if !found {
-			return fmt.Errorf("hardware H.265 encoding unavailable on Linux")
+			return fmt.Errorf("hardware H.264 encoding unavailable on Linux")
 		}
 	default:
 		return fmt.Errorf("GPU diagnostics unavailable on %s", a.OS)
 	}
 	input = append(input, "-i", sample, "-an", "-frames:v", "3")
-	if err := a.stage(ctx, "H.265 hardware decoding", appendCopy(input, "-f", "null", "-")); err != nil {
+	if err := a.stage(ctx, "H.264 hardware decoding", appendCopy(input, "-f", "null", "-")); err != nil {
 		return err
 	}
 	if err := a.stage(ctx, "hardware scaling", appendCopy(input, "-vf", filter, "-f", "null", "-")); err != nil {
@@ -78,7 +78,7 @@ func (a *App) diagnose(ctx context.Context) error {
 	if err := a.stage(ctx, "hardware decode, scale, and encode together", append(final, "-f", "null", "-")); err != nil {
 		return err
 	}
-	fmt.Fprintln(a.Out, "Hardware H.265 pipeline available:", encoder)
+	fmt.Fprintln(a.Out, "Hardware H.264 pipeline available:", encoder)
 	return nil
 }
 

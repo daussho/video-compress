@@ -4,7 +4,7 @@ autoload -Uz compinit
 _vcompress() {
   _arguments \
     '--autocomplete[Print shell completion script]:shell:(bash zsh fish)' \
-    '--tier[Select HEVC encoding tier]:tier:(compact balanced detail)' \
+    '--tier[Select H.264 encoding tier]:tier:(compact balanced detail)' \
     '--recursive[Include subdirectories]' \
     '--update[Download and verify the latest release binary]' \
     '--verbose[Show full FFmpeg logs and per-file details]' \
