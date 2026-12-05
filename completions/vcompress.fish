@@ -7,3 +7,5 @@ complete -c vcompress -l dry-run -d 'List candidates and estimated savings witho
 complete -c vcompress -l check-gpu -d 'Test hardware video decode, scaling, and encode'
 complete -c vcompress -l version -d 'Show the installed version'
 complete -c vcompress -s h -l help -d 'Show usage'
+complete -c vcompress -l multi-gpu -d 'Encode on multiple GPUs in 20-second segments'
+complete -c vcompress -l multigpu -x -d 'Set multi-GPU segment duration'

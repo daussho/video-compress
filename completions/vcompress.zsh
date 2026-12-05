@@ -5,6 +5,8 @@ _vcompress() {
   _arguments \
     '--autocomplete[Print shell completion script]:shell:(bash zsh fish)' \
     '--tier[Select H.264 encoding tier]:tier:(compact balanced detail)' \
+    '--multi-gpu[Encode on multiple GPUs in 20-second segments]' \
+    '--multigpu[Set multi-GPU segment duration]:duration:' \
     '--recursive[Include subdirectories]' \
     '--update[Download and verify the latest release binary]' \
     '--verbose[Show full FFmpeg logs and per-file details]' \

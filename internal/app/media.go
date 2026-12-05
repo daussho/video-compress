@@ -16,18 +16,24 @@ import (
 )
 
 type stream struct {
-	Type    string          `json:"codec_type"`
-	Codec   string          `json:"codec_name"`
-	Width   int             `json:"width"`
-	Height  int             `json:"height"`
-	Pixel   string          `json:"pix_fmt"`
-	BitRate json.RawMessage `json:"bit_rate"`
+	Type        string          `json:"codec_type"`
+	Codec       string          `json:"codec_name"`
+	Width       int             `json:"width"`
+	Height      int             `json:"height"`
+	Pixel       string          `json:"pix_fmt"`
+	Start       string          `json:"start_time"`
+	Duration    string          `json:"duration"`
+	Rate        string          `json:"r_frame_rate"`
+	AverageRate string          `json:"avg_frame_rate"`
+	Frames      string          `json:"nb_frames"`
+	BitRate     json.RawMessage `json:"bit_rate"`
 }
 
 type Media struct {
 	Streams []stream `json:"streams"`
 	Format  struct {
 		Duration string `json:"duration"`
+		Start    string `json:"start_time"`
 	} `json:"format"`
 }
 
@@ -82,7 +88,7 @@ func probe(ctx context.Context, path string) (Media, error) {
 	var out, stderr bytes.Buffer
 	var media Media
 	err := command(ctx, "ffprobe", []string{"-v", "error", "-show_entries",
-		"stream=codec_type,codec_name,width,height,pix_fmt,bit_rate:format=duration", "-of", "json", path},
+		"stream=codec_type,codec_name,width,height,pix_fmt,bit_rate,start_time,duration,r_frame_rate,avg_frame_rate,nb_frames:format=duration,start_time", "-of", "json", path},
 		&out, &stderr)
 	if err != nil {
 		return media, fmt.Errorf("probe %s: %w: %s", path, err, strings.TrimSpace(stderr.String()))

@@ -946,3 +946,28 @@ source "$1"
 		t.Fatal(err, string(output))
 	}
 }
+
+func TestMultiGPUOptions(t *testing.T) {
+	for _, tt := range []struct {
+		options []string
+		want    time.Duration
+	}{
+		{nil, 0},
+		{[]string{"--multi-gpu"}, 20 * time.Second},
+		{[]string{"--multigpu", "10s"}, 10 * time.Second},
+		{[]string{"--multi-gpu=30s"}, 30 * time.Second},
+	} {
+		config, err := Parse(append(tt.options, "video.mp4"))
+		if err != nil || config.SegmentDuration != tt.want {
+			t.Errorf("%v: duration %v, error %v; want %v", tt.options, config.SegmentDuration, err, tt.want)
+		}
+	}
+	for _, args := range [][]string{
+		{"--multigpu"}, {"--multigpu", "0s", "video.mp4"},
+		{"--multi-gpu=1.5s", "video.mp4"}, {"--multi-gpu", "--check-gpu"},
+	} {
+		if _, err := Parse(args); err == nil {
+			t.Errorf("accepted %v", args)
+		}
+	}
+}

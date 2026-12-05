@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/daussho/video-compress/completions"
 )
@@ -14,6 +15,7 @@ type Tier struct {
 }
 
 type Config struct {
+	SegmentDuration               time.Duration
 	Tier                          Tier
 	Target                        string
 	Autocomplete                  string
@@ -21,7 +23,7 @@ type Config struct {
 	CheckGPU, Update, ShowVersion bool
 }
 
-const usage = "Usage: vcompress [--tier compact|balanced|detail] [--recursive] [--verbose] [--dry-run] <file-or-directory> | --check-gpu | --update | --autocomplete bash|zsh|fish"
+const usage = "Usage: vcompress [--tier compact|balanced|detail] [--recursive] [--verbose] [--dry-run] [--multi-gpu[=duration] | --multigpu duration] <file-or-directory> | --check-gpu | --update | --autocomplete bash|zsh|fish"
 
 func Parse(args []string) (Config, error) {
 	c := Config{}
@@ -54,6 +56,22 @@ func Parse(args []string) (Config, error) {
 			tier = args[i]
 		case strings.HasPrefix(arg, "--tier="):
 			tier = strings.TrimPrefix(arg, "--tier=")
+		case arg == "--multi-gpu":
+			c.SegmentDuration = 20 * time.Second
+		case arg == "--multigpu" || strings.HasPrefix(arg, "--multi-gpu=") || strings.HasPrefix(arg, "--multigpu="):
+			_, value, explicit := strings.Cut(arg, "=")
+			if !explicit {
+				i++
+				if i == len(args) {
+					return c, fmt.Errorf("--multigpu requires a duration, for example 10s")
+				}
+				value = args[i]
+			}
+			duration, err := time.ParseDuration(value)
+			if err != nil || duration < time.Second || duration%time.Second != 0 {
+				return c, fmt.Errorf("segment duration must be a positive whole number of seconds, for example 10s")
+			}
+			c.SegmentDuration = duration
 		case arg == "--recursive":
 			c.Recursive = true
 		case arg == "--verbose":
@@ -94,7 +112,7 @@ func Parse(args []string) (Config, error) {
 		return c, nil
 	}
 	if c.CheckGPU {
-		if c.Target != "" || c.Recursive || c.Verbose || c.DryRun {
+		if c.Target != "" || c.Recursive || c.Verbose || c.DryRun || c.SegmentDuration != 0 {
 			return c, fmt.Errorf("--check-gpu accepts only --tier")
 		}
 		return c, nil
