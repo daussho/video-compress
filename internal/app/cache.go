@@ -64,8 +64,12 @@ func readCache(root string) (skipCache, error) {
 }
 
 func (a *App) settings() string {
-	return fmt.Sprintf("v2:%s:%s:%dk:%dp:30fps:fast:min20:%s:%s",
+	key := fmt.Sprintf("v2:%s:%s:%dk:%dp:30fps:fast:min20:%s:%s",
 		a.Config.Tier.Name, a.Encoder, a.Config.Tier.Kbps, a.Config.Tier.Height, a.Device, os.Getenv("LIBVA_DRIVER_NAME"))
+	if a.Config.SegmentDuration > 0 {
+		key += ":multi-gpu:" + a.Config.SegmentDuration.String()
+	}
+	return key
 }
 
 func (a *App) cached(path string, info os.FileInfo) bool {

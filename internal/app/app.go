@@ -376,7 +376,17 @@ func (a *App) compress(ctx context.Context, r Result) Result {
 	temporary.Close()
 	start := time.Now()
 	fmt.Fprintln(a.Out, "Compressing:", displayPath(r.Path))
-	for index, attempt := range a.attempts(r.Media) {
+	attempts := a.attempts(r.Media)
+	if a.Config.SegmentDuration > 0 {
+		if err := a.encodeMultiGPU(ctx, r, part); err == nil {
+			attempts = nil
+		} else if ctx.Err() != nil || errors.Is(err, context.Canceled) {
+			return fail(err)
+		} else {
+			fmt.Fprintf(a.Err, "Multi-GPU unavailable (%v); using normal encoding for %s\n", err, displayPath(r.Path))
+		}
+	}
+	for index, attempt := range attempts {
 		if attempt.Message != "" {
 			fmt.Fprintln(a.Err, attempt.Message+":", displayPath(r.Path))
 		}
@@ -387,7 +397,7 @@ func (a *App) compress(ctx context.Context, r Result) Result {
 		if ctx.Err() != nil || errors.Is(err, context.Canceled) {
 			return fail(err)
 		}
-		if index == len(a.attempts(r.Media))-1 {
+		if index == len(attempts)-1 {
 			return fail(fmt.Errorf("compression failed, partial output retained at %s: %w", part, err))
 		}
 	}
@@ -403,8 +413,11 @@ func (a *App) compress(ctx context.Context, r Result) Result {
 		return fail(fmt.Errorf("input changed during encoding, original kept; output retained at %s", part))
 	}
 	if float64(outInfo.Size()) > float64(r.Before)*0.8 {
-		if err := a.saveSkip(ctx, r.Candidate, outInfo.Size()); err != nil {
-			fmt.Fprintln(a.Err, "Warning: skip cache unavailable:", err)
+		// A single-device fallback does not predict the savings of a later segmented run.
+		if a.Config.SegmentDuration == 0 || attempts == nil {
+			if err := a.saveSkip(ctx, r.Candidate, outInfo.Size()); err != nil {
+				fmt.Fprintln(a.Err, "Warning: skip cache unavailable:", err)
+			}
 		}
 		if err := os.Remove(part); err != nil {
 			return fail(err)

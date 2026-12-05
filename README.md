@@ -38,6 +38,18 @@ The CLI skips files below 50 MiB, files with unknown video bitrate or bitrate at
 
 During encoding, the CLI shows speed, progress, and ETA when duration is available. The final summary reports savings in MiB or GiB. Use `--verbose` for FFmpeg logs. Press Ctrl+C to stop the batch and print results so far.
 
+## Multi-GPU compression
+
+On Linux, opt in to splitting one input across multiple H.264 VA-API devices:
+
+```sh
+vcompress --multi-gpu "video.mp4"
+vcompress --multigpu 10s "video.mp4"
+vcompress --multi-gpu=10s "video.mp4"
+```
+
+The default segment size in this mode is 20 seconds. GPUs take segments as they become free. The original audio is copied once into the merged output. This mode requires video with a known, zero-based, whole-number constant frame rate up to 30 fps. If an input cannot be split safely, fewer than two devices are accessible, or processing fails, the command reports why and uses the normal encoder. Leave `VCOMPRESS_VAAPI_DEVICE` unset to allow multiple devices.
+
 ## Hardware acceleration
 
 `vcompress` uses VideoToolbox on macOS or VA-API on Linux when available. It uses `libx264` when hardware encoding is unavailable or VA-API encoding fails. Use `vcompress --check-gpu` to test hardware encoding, decoding, scaling, and the full pipeline. On Linux, set `VCOMPRESS_VAAPI_DEVICE` to choose a render device.
