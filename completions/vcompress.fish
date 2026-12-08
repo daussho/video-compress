@@ -1,6 +1,7 @@
 complete -c vcompress -l autocomplete -x -a 'bash zsh fish' -d 'Print shell completion script'
 complete -c vcompress -l tier -x -a 'compact balanced detail' -d 'Select H.264 encoding tier'
 complete -c vcompress -l recursive -d 'Include subdirectories'
+complete -c vcompress -l remux -d 'Copy .ts video and audio to MP4 without re-encoding'
 complete -c vcompress -l update -d 'Download and verify the latest release binary'
 complete -c vcompress -l verbose -d 'Show full FFmpeg logs and per-file details'
 complete -c vcompress -l dry-run -d 'List candidates and estimated savings without encoding'

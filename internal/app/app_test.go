@@ -548,6 +548,58 @@ func TestUpdaterChecksumAndAtomicReplacement(t *testing.T) {
 	}
 }
 
+func TestRemux(t *testing.T) {
+	f := fakeTools(t)
+	nested := filepath.Join(f.dir, "subdir")
+	if err := os.Mkdir(nested, 0700); err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(nested, "clip with spaces.TS")
+	output := filepath.Join(nested, "clip with spaces.mp4")
+	original := []byte("transport stream")
+	if err := os.WriteFile(source, original, 0600); err != nil {
+		t.Fatal(err)
+	}
+	run := func(want int, summary string, args ...string) {
+		t.Helper()
+		var out, stderr bytes.Buffer
+		code := Run(context.Background(), append([]string{"--remux"}, args...), &out, &stderr, "test")
+		if code != want || !strings.Contains(out.String()+stderr.String(), summary) {
+			t.Fatalf("exit %d; stdout: %s; stderr: %s", code, &out, &stderr)
+		}
+	}
+	run(0, "0 remuxed", f.dir)
+	run(0, "1 candidates", "--recursive", "--dry-run", f.dir)
+	if got := calls(t, f.log); len(got) != 0 {
+		t.Fatal(got)
+	}
+	if _, err := os.Lstat(output); !os.IsNotExist(err) {
+		t.Fatalf("unexpected dry-run output: %v", err)
+	}
+	t.Setenv("ENCODE_FAIL", "1")
+	run(1, "remux failed", source)
+	entries, err := os.ReadDir(nested)
+	if err != nil || len(entries) != 1 || entries[0].Name() != filepath.Base(source) {
+		t.Fatalf("unexpected files after failure: %v, %v", entries, err)
+	}
+	t.Setenv("ENCODE_FAIL", "")
+	run(0, "1 remuxed", "--recursive", f.dir)
+	got := calls(t, f.log)
+	if len(got) != 2 || !contains(got[1], "copy") || !contains(got[1], source) {
+		t.Fatal(got)
+	}
+	if data, err := os.ReadFile(source); err != nil || !bytes.Equal(data, original) {
+		t.Fatalf("original changed: %q, %v", data, err)
+	}
+	if err := os.WriteFile(output, []byte("existing destination"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	run(0, "output already exists", source)
+	if data, err := os.ReadFile(output); err != nil || string(data) != "existing destination" {
+		t.Fatalf("destination changed: %q, %v", data, err)
+	}
+}
+
 func TestRealFFmpeg(t *testing.T) {
 	if os.Getenv("VCOMPRESS_INTEGRATION") != "1" {
 		t.Skip("set VCOMPRESS_INTEGRATION=1 to test real FFmpeg software encoding")

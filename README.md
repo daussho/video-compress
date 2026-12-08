@@ -22,6 +22,7 @@ Use `vcompress --update` to update an installed release. Rebuild from source to 
 vcompress "/path/to/video.mp4"
 vcompress --recursive "/path/to/videos"
 vcompress --dry-run --tier detail "/path/to/videos"
+vcompress --remux --recursive .
 vcompress --check-gpu
 vcompress --help
 ```
@@ -37,6 +38,8 @@ All tiers cap video at 30 fps, preserve aspect ratio, and copy the first audio t
 The CLI skips files below 50 MiB, files with unknown video bitrate or bitrate at or below the tier target, and files with a valid existing output. Results that miss the 20% savings threshold are remembered in `.vcompress-skips.json`.
 
 During encoding, the CLI shows speed, progress, and ETA when duration is available. The final summary reports savings in MiB or GiB. Use `--verbose` for FFmpeg logs. Press Ctrl+C to stop the batch and print results so far.
+
+`--remux` copies video and audio from `.ts` files to sibling `.mp4` files without re-encoding. It keeps the original `.ts`, skips existing destinations, and accepts files of any nonzero size. The destination filesystem must support hard links. Add `--dry-run` to list candidates without writing files.
 
 ## Multi-GPU compression
 

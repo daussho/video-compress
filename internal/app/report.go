@@ -61,6 +61,9 @@ func (a *App) report() {
 	if a.Config.DryRun {
 		fmt.Fprintf(a.Out, "Dry-run summary: %d candidates, %d skipped, %d failed\n",
 			counts["candidate"], counts["skipped"], counts["failed"])
+		if a.Config.Remux {
+			return
+		}
 		if estimated > 0 {
 			fmt.Fprintf(a.Out, "Estimated totals for %d of %d candidates: %s before, %s after, %s saved\n",
 				estimated, counts["candidate"], size(input), size(output), size(input-output))
@@ -68,6 +71,9 @@ func (a *App) report() {
 		if counts["candidate"] > estimated {
 			fmt.Fprintf(a.Out, "Candidates without estimates: %d\n", counts["candidate"]-estimated)
 		}
+	} else if a.Config.Remux {
+		fmt.Fprintf(a.Out, "Summary: %d remuxed, %d skipped, %d failed\n",
+			counts["remuxed"], counts["skipped"], counts["failed"])
 	} else {
 		fmt.Fprintf(a.Out, "Summary: %d compressed, %d skipped, %d failed\nTotal saved: %s\n",
 			counts["compressed"], counts["skipped"], counts["failed"], size(saved))
