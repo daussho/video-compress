@@ -131,6 +131,9 @@ func (a *App) run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	if a.Config.Remux {
+		return a.runRemux(ctx, target, info.IsDir())
+	}
 	a.Root = target
 	if !info.IsDir() {
 		a.Root = filepath.Dir(target)
@@ -163,7 +166,7 @@ func (a *App) run(ctx context.Context) error {
 		}
 		return ctx.Err()
 	}
-	paths, err := snapshot(ctx, target, a.Config.Recursive)
+	paths, err := snapshot(ctx, target, a.Config.Recursive, videoExtension)
 	if err != nil {
 		return err
 	}
@@ -221,7 +224,7 @@ func (a *App) run(ctx context.Context) error {
 	return ctx.Err()
 }
 
-func snapshot(ctx context.Context, directory string, recursive bool) ([]string, error) {
+func snapshot(ctx context.Context, directory string, recursive bool, matches func(string) bool) ([]string, error) {
 	file, err := os.Open(directory)
 	if err != nil {
 		return nil, err
@@ -238,12 +241,12 @@ func snapshot(ctx context.Context, directory string, recursive bool) ([]string, 
 		}
 		path := filepath.Join(directory, entry.Name())
 		if entry.IsDir() && recursive {
-			children, err := snapshot(ctx, path, true)
+			children, err := snapshot(ctx, path, true, matches)
 			if err != nil {
 				return nil, err
 			}
 			paths = append(paths, children...)
-		} else if entry.Mode().IsRegular() && videoExtension(entry.Name()) {
+		} else if entry.Mode().IsRegular() && matches(entry.Name()) {
 			paths = append(paths, path)
 		}
 	}

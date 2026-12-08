@@ -15,15 +15,15 @@ type Tier struct {
 }
 
 type Config struct {
-	SegmentDuration               time.Duration
-	Tier                          Tier
-	Target                        string
-	Autocomplete                  string
-	Recursive, Verbose, DryRun    bool
-	CheckGPU, Update, ShowVersion bool
+	SegmentDuration                   time.Duration
+	Tier                              Tier
+	Target                            string
+	Autocomplete                      string
+	Recursive, Verbose, DryRun, Remux bool
+	CheckGPU, Update, ShowVersion     bool
 }
 
-const usage = "Usage: vcompress [--tier compact|balanced|detail] [--recursive] [--verbose] [--dry-run] [--multi-gpu[=duration] | --multigpu duration] <file-or-directory> | --check-gpu | --update | --autocomplete bash|zsh|fish"
+const usage = "Usage: vcompress [--tier compact|balanced|detail] [--recursive] [--verbose] [--dry-run] [--multi-gpu[=duration] | --multigpu duration] <file-or-directory> | --remux [--recursive] [--verbose] [--dry-run] <.ts-file-or-directory> | --check-gpu | --update | --autocomplete bash|zsh|fish"
 
 func Parse(args []string) (Config, error) {
 	c := Config{}
@@ -45,6 +45,7 @@ func Parse(args []string) (Config, error) {
 		return c, nil
 	}
 	tier := "balanced"
+	tierSet := false
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		switch {
@@ -54,8 +55,10 @@ func Parse(args []string) (Config, error) {
 				return c, fmt.Errorf("missing value for --tier")
 			}
 			tier = args[i]
+			tierSet = true
 		case strings.HasPrefix(arg, "--tier="):
 			tier = strings.TrimPrefix(arg, "--tier=")
+			tierSet = true
 		case arg == "--multi-gpu":
 			c.SegmentDuration = 20 * time.Second
 		case arg == "--multigpu" || strings.HasPrefix(arg, "--multi-gpu=") || strings.HasPrefix(arg, "--multigpu="):
@@ -78,6 +81,8 @@ func Parse(args []string) (Config, error) {
 			c.Verbose = true
 		case arg == "--dry-run":
 			c.DryRun = true
+		case arg == "--remux":
+			c.Remux = true
 		case arg == "--check-gpu":
 			c.CheckGPU = true
 		case arg == "--update":
@@ -94,6 +99,9 @@ func Parse(args []string) (Config, error) {
 			}
 			c.Target = arg
 		}
+	}
+	if c.Remux && (tierSet || c.SegmentDuration != 0) {
+		return c, fmt.Errorf("--remux cannot be combined with --tier or multi-GPU options")
 	}
 	switch tier {
 	case "compact":
@@ -112,7 +120,7 @@ func Parse(args []string) (Config, error) {
 		return c, nil
 	}
 	if c.CheckGPU {
-		if c.Target != "" || c.Recursive || c.Verbose || c.DryRun || c.SegmentDuration != 0 {
+		if c.Target != "" || c.Recursive || c.Verbose || c.DryRun || c.Remux || c.SegmentDuration != 0 {
 			return c, fmt.Errorf("--check-gpu accepts only --tier")
 		}
 		return c, nil
