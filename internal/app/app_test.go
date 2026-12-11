@@ -286,7 +286,7 @@ func TestSuccessfulEncodePreservesTimeAndReportsSavings(t *testing.T) {
 	}
 	encodes := calls(t, f.log)
 	last := encodes[len(encodes)-1]
-	if !contains(last, "1100k") || !contains(last, "avc1") {
+	if !contains(last, "800k") || !contains(last, "avc1") {
 		t.Fatal(last)
 	}
 }
@@ -335,7 +335,7 @@ func TestFullCPUFallback(t *testing.T) {
 	}
 	list := calls(t, f.log)
 	last := list[len(list)-1]
-	if !contains(last, "libx264") || !contains(last, "yuv420p") || !contains(last, "scale=-2:540") || contains(last, "-hwaccel") {
+	if !contains(last, "libx264") || !contains(last, "yuv420p") || !contains(last, "scale=-2:480") || contains(last, "-hwaccel") {
 		t.Fatal(last)
 	}
 }
