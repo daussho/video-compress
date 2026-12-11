@@ -44,7 +44,7 @@ func Parse(args []string) (Config, error) {
 		}
 		return c, nil
 	}
-	tier := "balanced"
+	tier := "compact"
 	tierSet := false
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
