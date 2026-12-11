@@ -29,9 +29,9 @@ vcompress --help
 
 | Tier | Maximum height | Target video bitrate |
 | --- | ---: | ---: |
-| `compact` | 480p | 450 kb/s |
-| `balanced` (default) | 540p | 600 kb/s |
-| `detail` | 720p | 1,600 kb/s |
+| `compact` | 480p | 800 kb/s |
+| `balanced` (default) | 540p | 1,100 kb/s |
+| `detail` | 720p | 2,200 kb/s |
 
 All tiers cap video at 30 fps, preserve aspect ratio, and copy the first audio track. Smaller videos keep their original resolution.
 

@@ -105,11 +105,11 @@ func Parse(args []string) (Config, error) {
 	}
 	switch tier {
 	case "compact":
-		c.Tier = Tier{tier, 480, 450}
+		c.Tier = Tier{tier, 480, 800}
 	case "balanced":
-		c.Tier = Tier{tier, 540, 600}
+		c.Tier = Tier{tier, 540, 1100}
 	case "detail":
-		c.Tier = Tier{tier, 720, 1600}
+		c.Tier = Tier{tier, 720, 2200}
 	default:
 		return c, fmt.Errorf("unknown tier %q, choose compact, balanced, or detail", tier)
 	}

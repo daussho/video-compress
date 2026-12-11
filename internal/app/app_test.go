@@ -224,7 +224,7 @@ func TestTiersAndParsing(t *testing.T) {
 	for _, test := range []struct {
 		tier         string
 		height, kbps int
-	}{{"compact", 480, 450}, {"balanced", 540, 600}, {"detail", 720, 1600}} {
+	}{{"compact", 480, 800}, {"balanced", 540, 1100}, {"detail", 720, 2200}} {
 		config, err := Parse([]string{"file.mp4", "--tier", test.tier, "--recursive"})
 		if err != nil || config.Tier.Height != test.height || config.Tier.Kbps != test.kbps || !config.Recursive {
 			t.Fatalf("%+v: %v", config, err)
@@ -243,6 +243,7 @@ func TestTiersAndParsing(t *testing.T) {
 
 func TestDryRunAllTiers(t *testing.T) {
 	f := fakeTools(t)
+	t.Setenv("VIDEO_BITRATE", "3000000")
 	for _, tier := range []string{"compact", "balanced", "detail"} {
 		var out, stderr bytes.Buffer
 		code := Run(context.Background(), []string{f.source, "--tier", tier, "--dry-run"}, &out, &stderr, "dev")
@@ -285,7 +286,7 @@ func TestSuccessfulEncodePreservesTimeAndReportsSavings(t *testing.T) {
 	}
 	encodes := calls(t, f.log)
 	last := encodes[len(encodes)-1]
-	if !contains(last, "600k") || !contains(last, "avc1") {
+	if !contains(last, "1100k") || !contains(last, "avc1") {
 		t.Fatal(last)
 	}
 }
@@ -391,7 +392,7 @@ func TestLegacyCacheAndTierInvalidation(t *testing.T) {
 	if !a.cached(f.source, info) {
 		t.Fatal("legacy entry not read")
 	}
-	a.Config.Tier = Tier{"detail", 720, 1600}
+	a.Config.Tier = Tier{"detail", 720, 2200}
 	if a.cached(f.source, info) {
 		t.Fatal("cache survived tier change")
 	}
@@ -422,7 +423,7 @@ func TestConcurrentCacheWritersMerge(t *testing.T) {
 		go func(path string) {
 			defer workers.Done()
 			info, _ := os.Lstat(path)
-			a := &App{Root: root, Config: Config{Tier: Tier{"balanced", 540, 600}}, Encoder: "libx264"}
+			a := &App{Root: root, Config: Config{Tier: Tier{"balanced", 540, 1100}}, Encoder: "libx264"}
 			if err := a.saveSkip(context.Background(), Candidate{Path: path, Info: info}, 49000000); err != nil {
 				t.Error(err)
 			}
