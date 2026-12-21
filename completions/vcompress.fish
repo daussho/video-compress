@@ -3,6 +3,7 @@ complete -c vcompress -l tier -x -a 'compact balanced detail' -d 'Select H.264 e
 complete -c vcompress -l recursive -d 'Include subdirectories'
 complete -c vcompress -l remux -d 'Copy .ts video and audio to MP4 without re-encoding'
 complete -c vcompress -l update -d 'Download and verify the latest release binary'
+complete -c vcompress -l fast -d 'Prioritize encoding speed'
 complete -c vcompress -l verbose -d 'Show full FFmpeg logs and per-file details'
 complete -c vcompress -l dry-run -d 'List candidates and estimated savings without encoding'
 complete -c vcompress -l check-gpu -d 'Test hardware video decode, scaling, and encode'
