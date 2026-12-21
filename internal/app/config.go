@@ -21,9 +21,10 @@ type Config struct {
 	Autocomplete                      string
 	Recursive, Verbose, DryRun, Remux bool
 	CheckGPU, Update, ShowVersion     bool
+	Fast                              bool
 }
 
-const usage = "Usage: vcompress [--tier compact|balanced|detail] [--recursive] [--verbose] [--dry-run] [--multi-gpu[=duration] | --multigpu duration] <file-or-directory> | --remux [--recursive] [--verbose] [--dry-run] <.ts-file-or-directory> | --check-gpu | --update | --autocomplete bash|zsh|fish"
+const usage = "Usage: vcompress [--tier compact|balanced|detail] [--fast] [--recursive] [--verbose] [--dry-run] [--multi-gpu[=duration] | --multigpu duration] <file-or-directory> | --remux [--recursive] [--verbose] [--dry-run] <.ts-file-or-directory> | --check-gpu | --update | --autocomplete bash|zsh|fish"
 
 func Parse(args []string) (Config, error) {
 	c := Config{}
@@ -77,6 +78,8 @@ func Parse(args []string) (Config, error) {
 			c.SegmentDuration = duration
 		case arg == "--recursive":
 			c.Recursive = true
+		case arg == "--fast":
+			c.Fast = true
 		case arg == "--verbose":
 			c.Verbose = true
 		case arg == "--dry-run":
@@ -100,6 +103,9 @@ func Parse(args []string) (Config, error) {
 			c.Target = arg
 		}
 	}
+	if c.Remux && c.Fast {
+		return c, fmt.Errorf("--remux cannot be combined with --fast")
+	}
 	if c.Remux && (tierSet || c.SegmentDuration != 0) {
 		return c, fmt.Errorf("--remux cannot be combined with --tier or multi-GPU options")
 	}
@@ -120,7 +126,7 @@ func Parse(args []string) (Config, error) {
 		return c, nil
 	}
 	if c.CheckGPU {
-		if c.Target != "" || c.Recursive || c.Verbose || c.DryRun || c.Remux || c.SegmentDuration != 0 {
+		if c.Target != "" || c.Recursive || c.Verbose || c.DryRun || c.Remux || c.Fast || c.SegmentDuration != 0 {
 			return c, fmt.Errorf("--check-gpu accepts only --tier")
 		}
 		return c, nil

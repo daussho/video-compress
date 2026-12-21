@@ -112,8 +112,17 @@ func (a *App) encodeArgs(attempt encodeAttempt, source, output string) []string 
 	args = append(args, attempt.Input...)
 	args = append(args, "-i", source, "-map", "0:v:0", "-map", "0:a:0?", "-c:v", attempt.Encoder,
 		"-b:v", fmt.Sprintf("%dk", a.Config.Tier.Kbps), "-fpsmax", "30", "-tag:v", "avc1")
-	if attempt.Encoder == "libx264" {
-		args = append(args, "-preset", "fast", "-pix_fmt", "yuv420p")
+	switch attempt.Encoder {
+	case "libx264":
+		preset := "fast"
+		if a.Config.Fast {
+			preset = "veryfast"
+		}
+		args = append(args, "-preset", preset, "-pix_fmt", "yuv420p")
+	case "h264_videotoolbox":
+		if a.Config.Fast {
+			args = append(args, "-prio_speed", "1")
+		}
 	}
 	if attempt.Filter != "" {
 		args = append(args, "-vf", attempt.Filter)

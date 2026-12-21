@@ -10,6 +10,7 @@ _vcompress() {
     '--recursive[Include subdirectories]' \
     '--remux[Copy .ts video and audio to MP4 without re-encoding]' \
     '--update[Download and verify the latest release binary]' \
+    '--fast[Prioritize encoding speed]' \
     '--verbose[Show full FFmpeg logs and per-file details]' \
     '--dry-run[List compression candidates and estimated savings without encoding]' \
     '--check-gpu[Test hardware video decode, scaling, and encode]' \

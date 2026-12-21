@@ -53,6 +53,8 @@ vcompress --multi-gpu=10s "video.mp4"
 
 The default segment size in this mode is 20 seconds. GPUs take segments as they become free. The original audio is copied once into the merged output. This mode requires video with a known, zero-based, whole-number constant frame rate up to 30 fps. If an input cannot be split safely, fewer than two devices are accessible, or processing fails, the command reports why and uses the normal encoder. Leave `VCOMPRESS_VAAPI_DEVICE` unset to allow multiple devices.
 
+`vcompress --fast --recursive .` prioritizes encoding speed on VideoToolbox and uses the `veryfast` preset on `libx264`. VA-API keeps its usual settings. Speed and image quality can vary by encoder and source. The selected tier still sets resolution and target bitrate.
+
 ## Hardware acceleration
 
 `vcompress` uses VideoToolbox on macOS or VA-API on Linux when available. It uses `libx264` when hardware encoding is unavailable or VA-API encoding fails. Use `vcompress --check-gpu` to test hardware encoding, decoding, scaling, and the full pipeline. On Linux, set `VCOMPRESS_VAAPI_DEVICE` to choose a render device.
